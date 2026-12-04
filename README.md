@@ -11,7 +11,7 @@
 [![Node.js >= 24](https://img.shields.io/badge/Node.js-%3E%3D24-339933.svg)](package.json)
 [![Live Site](https://img.shields.io/badge/Demo-jiajia.fun-0f766e.svg)](https://jiajia.fun)
 
-简体中文 · [English](README.en.md) · [在线演示](https://jiajia.fun) · [参与贡献](CONTRIBUTING.md) · [安全政策](SECURITY.md)
+简体中文 · [English](README.en.md) · [在线演示](https://jiajia.fun) · [交流群](#交流群与作者) · [作者主页](https://joyehuang.me) · [参与贡献](CONTRIBUTING.md) · [安全政策](SECURITY.md)
 
 </div>
 
@@ -60,6 +60,16 @@ node dashboard-ui/test/mock-api-server.mjs \
 - **QQ 接入端转发**：在运行 NapCat 的主机上使用 [`connector/host/`](connector/host/) 经单一出站 WebSocket 连接服务端，无需公网入站端口。
 - **可选增强组件**：无网只读 HTML-to-PNG 卡片沙箱见 [`deploy/sandbox/`](deploy/sandbox/)；本地回环 Langfuse 观测见 [`deploy/langfuse/`](deploy/langfuse/)；兼容 Cloudflare Workers 部署模板见各子目录 `wrangler.example.jsonc`。
 - **线上运维红线**：见 [`.agents/skills/vps-ops/SKILL.md`](.agents/skills/vps-ops/SKILL.md) 与 [`.agents/skills/release-ops/SKILL.md`](.agents/skills/release-ops/SKILL.md)。
+
+## 交流群与作者
+
+欢迎加入 QQ 交流群 **一群开心快乐的小奶龙**（群号：`831907794`）——**夹夹本体（群里叫「副校长」）就在群里**，可直接 `@` 它体验提问与知识库沉淀流程：
+
+<p align="center">
+  <img src=".github/assets/qq-group-qr.jpg" alt="QQ 交流群二维码（一群开心快乐的小奶龙，群号 831907794）" width="220" />
+</p>
+
+- 作者个人网站：[joyehuang.me](https://joyehuang.me) · 在线知识库：[jiajia.fun](https://jiajia.fun)
 
 ## 社区、安全与开源协议
 
