@@ -1,0 +1,312 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Motion tokens. These replace Tailwind's built-in `ease-out` / `ease-in-out`, whose curves are too
+ * weak to read as intentional: every `ease-out` class in the app (and every tw-animate enter/exit
+ * that sets `ease-out`) now starts fast and settles. `ease-drawer` is the iOS sheet curve for the
+ * nav drawer and the phone 问夹夹 panel. Never use `ease-in` on UI: it delays the first frames, the
+ * ones the user is watching. A faster spinner reads as a faster load for the same wait. */
+@theme {
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+    --animate-spin: spin 0.75s linear infinite;
+}
+
+@theme inline {
+    --font-heading: 'Nunito Variable', 'ZCOOL KuaiLe', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    --font-sans: 'Noto Sans SC Variable', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --color-filo-sky: var(--filo-sky);
+    --color-filo-cream: var(--filo-cream);
+    --color-filo-ink: var(--filo-ink);
+    --color-filo-dot: var(--filo-dot);
+    --color-sky-soft: var(--sky-soft);
+    --color-coral-soft: var(--coral-soft);
+    --color-coral-ink: var(--coral-ink);
+    --color-link: var(--link);
+    --color-chip-method: var(--chip-method);
+    --color-chip-method-ink: var(--chip-method-ink);
+    --color-chip-concept: var(--chip-concept);
+    --color-chip-concept-ink: var(--chip-concept-ink);
+    --color-chip-pick: var(--chip-pick);
+    --color-chip-pick-ink: var(--chip-pick-ink);
+    --color-chip-read: var(--chip-read);
+    --color-chip-read-ink: var(--chip-read-ink);
+    --color-chip-career: var(--chip-career);
+    --color-chip-career-ink: var(--chip-career-ink);
+    --color-chip-company: var(--chip-company);
+    --color-chip-company-ink: var(--chip-company-ink);
+    --color-chip-discussion: var(--chip-discussion);
+    --color-chip-discussion-ink: var(--chip-discussion-ink);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+    /* Filo palette (#222): shell sky, face cream, ink navy, signal dot coral. */
+    --filo-sky: #89c3f2;
+    --filo-cream: #f6e9d4;
+    --filo-ink: #252d6e;
+    --filo-dot: #fe6544;
+    --sky-soft: #e3f0fb;
+    --coral-soft: #ffede6;
+    --coral-ink: #a8361a;
+    --link: #1f5e9c;
+    /* Entry-type chips: a tint and a same-hue ink for the label (AA on the tint). */
+    --chip-method: #d3e8fc;
+    --chip-method-ink: #1b5690;
+    --chip-concept: #fbe3b8;
+    --chip-concept-ink: #7d4f0c;
+    --chip-pick: #ffd3c6;
+    --chip-pick-ink: #a2321a;
+    --chip-read: #e1ddfb;
+    --chip-read-ink: #4a3c9e;
+    --chip-career: #cdeedb;
+    --chip-career-ink: #1f6a43;
+    --chip-company: #d2ecef;
+    --chip-company-ink: #19636b;
+    --chip-discussion: #f9d7e7;
+    --chip-discussion-ink: #9a2d63;
+    --background: #fbf7ef;
+    --foreground: #252d6e;
+    --card: #ffffff;
+    --card-foreground: #252d6e;
+    --popover: #ffffff;
+    --popover-foreground: #252d6e;
+    --primary: #252d6e;
+    --primary-foreground: #fbf7ef;
+    --secondary: #f6e9d4;
+    --secondary-foreground: #252d6e;
+    --muted: #f7f3ea;
+    --muted-foreground: #62678f;
+    --accent: #e3f0fb;
+    --accent-foreground: #252d6e;
+    --destructive: #c8431f;
+    --border: #e6decf;
+    --input: #e6decf;
+    --ring: #89c3f2;
+    --chart-1: #89c3f2;
+    --chart-2: #252d6e;
+    --chart-3: #fe6544;
+    --chart-4: #f6e9d4;
+    --chart-5: #62678f;
+    --radius: 0.875rem;
+    --sidebar: #ffffff;
+    --sidebar-foreground: #252d6e;
+    --sidebar-primary: #252d6e;
+    --sidebar-primary-foreground: #fbf7ef;
+    --sidebar-accent: #e3f0fb;
+    --sidebar-accent-foreground: #252d6e;
+    --sidebar-border: #e6decf;
+    --sidebar-ring: #89c3f2;
+}
+
+/* Provisional dark palette: derived from the Filo colours, still waiting for a design (#222). */
+.dark {
+    --sky-soft: #22324a;
+    --coral-soft: #3a2420;
+    --coral-ink: #ff9a80;
+    --link: #8fc1ee;
+    --chip-method: #1d3b5c;
+    --chip-method-ink: #a9d3fb;
+    --chip-concept: #4a3714;
+    --chip-concept-ink: #f6d38f;
+    --chip-pick: #55261b;
+    --chip-pick-ink: #ffb6a1;
+    --chip-read: #2f2a5c;
+    --chip-read-ink: #c9c1fb;
+    --chip-career: #173f2c;
+    --chip-career-ink: #9fe0bb;
+    --chip-company: #153e43;
+    --chip-company-ink: #98dbe3;
+    --chip-discussion: #4d1f36;
+    --chip-discussion-ink: #f5aecf;
+    --background: #15161c;
+    --foreground: #f1eadc;
+    --card: #1d1f28;
+    --card-foreground: #f1eadc;
+    --popover: #1d1f28;
+    --popover-foreground: #f1eadc;
+    --primary: #89c3f2;
+    --primary-foreground: #15161c;
+    --secondary: #2a2c38;
+    --secondary-foreground: #f1eadc;
+    --muted: #23252f;
+    --muted-foreground: #a9acc4;
+    --accent: #22324a;
+    --accent-foreground: #f1eadc;
+    --destructive: #ff8a6e;
+    --border: #2e3040;
+    --input: #343747;
+    --ring: #89c3f2;
+    --chart-1: #89c3f2;
+    --chart-2: #f1eadc;
+    --chart-3: #fe6544;
+    --chart-4: #f6e9d4;
+    --chart-5: #a9acc4;
+    --sidebar: #1d1f28;
+    --sidebar-foreground: #f1eadc;
+    --sidebar-primary: #89c3f2;
+    --sidebar-primary-foreground: #15161c;
+    --sidebar-accent: #22324a;
+    --sidebar-accent-foreground: #f1eadc;
+    --sidebar-border: #2e3040;
+    --sidebar-ring: #89c3f2;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+    }
+  html {
+    @apply font-sans;
+    /* No grey flash on tap and no landscape font inflation; every control below has its own :active state instead. */
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    }
+  /* Press feedback for every control: it answers the moment a finger or mouse goes down, not on release.
+   * Scale only, so it never fights a component's own colour transition; a component whose Tailwind
+   * `transition-*` replaces this list still gets the scale, just without the ease. `touch-action:
+   * manipulation` drops the double-tap-zoom wait. Menu triggers are left still: their menu is placed on
+   * pointer-down and would be measured mid-press. A <summary> is a full-width line of text, not a button. */
+  :where(button, [role="button"], a.press) {
+    touch-action: manipulation;
+    transition: scale 160ms var(--ease-out);
+    }
+  :where(button, [role="button"], a.press):not(:disabled, [aria-disabled="true"], [aria-haspopup]):active {
+    scale: 0.97;
+    }
+  /* A control's label is not content: a long press should not select it. Body text stays selectable. */
+  :where(button, [role="button"], [role="tab"]) {
+    -webkit-user-select: none;
+    user-select: none;
+    }
+}
+
+/* Always reserve the scrollbar's space, and stop the scroll lock of menus and dialogs from adding a
+ * compensating margin, so opening any overlay never shifts or re-flows the page. */
+html {
+  scrollbar-gutter: stable;
+}
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+  padding-right: 0 !important;
+}
+/* While 问夹夹 is docked on the right, the page column and the panel scroll on their own and the
+ * window does not, so no empty gutter is left beside the panel. */
+@media (min-width: 1024px) {
+  html[data-agent-docked] {
+    scrollbar-gutter: auto;
+    overflow: hidden;
+  }
+}
+/* Scrollbars: a thin rounded thumb on a clear track, darker on hover. Firefox has no ::-webkit-scrollbar
+ * and gets the standard properties instead. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 18%, transparent) content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--foreground) 34%, transparent);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 22%, transparent) transparent;
+  }
+}
+
+/* The page frame shared by the public header, content and footer: a readable maximum width and
+ * side margins that grow with the screen. */
+@utility page-frame {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 1240px;
+  padding-inline: 1.25rem;
+  @media (width >= 40rem) { padding-inline: 2.5rem; }
+  @media (width >= 80rem) { padding-inline: 3.5rem; }
+}
+
+/* A tap area of at least 44×44 around a small link or button, without changing what is drawn (#827).
+ * The ::after box is centred on the element, so neighbours more than 44px apart do not overlap. */
+@utility hit-area {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Headings mix Nunito (Latin, variable weight) with 站酷快乐 (Chinese, one weight). Nunito is set
+ * heavy enough to sit with the Chinese glyphs, and the browser must not fake-bold 站酷快乐. */
+.font-heading {
+  font-weight: 760;
+  font-synthesis-weight: none;
+  letter-spacing: 0.01em;
+}
+
+/* Group text carries long URLs and unbroken strings; let them wrap instead of widening the page. */
+body {
+  overflow-wrap: break-word;
+}

@@ -1,0 +1,10 @@
+{
+  "name": "qqbot-content-webhook",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Worker that verifies the blog deployment webhook and enqueues it (staging and production, one Queue each).",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

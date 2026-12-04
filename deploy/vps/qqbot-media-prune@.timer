@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily prune for qqbot-media objects (%i)
+
+[Timer]
+OnCalendar=*-*-* 04:15:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

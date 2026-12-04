@@ -1,0 +1,10 @@
+{
+  "name": "qqbot-connector",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "QQ connector (#327): the routing Durable Object a host-side relay next to NapCat connects to. Shadow mode only for now: receives, deduplicates and counts events; refuses every send.",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

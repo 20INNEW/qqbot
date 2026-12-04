@@ -1,0 +1,18 @@
+# Public hosts (LANGFUSE_HOST in .env): the Langfuse UI and API, the Collector under /otlp, and MinIO on the
+# media. subdomain. MinIO is public only for presigned URLs: Langfuse's media uploads and downloads, and the
+# app's archive image writes, all signed.
+{$LANGFUSE_HOST} {
+	handle_path /otlp/* {
+		reverse_proxy otelcol:4318
+	}
+	handle {
+		reverse_proxy langfuse-web:3000
+	}
+}
+
+media.{$LANGFUSE_HOST} {
+	request_body {
+		max_size 64MB
+	}
+	reverse_proxy minio:9000
+}

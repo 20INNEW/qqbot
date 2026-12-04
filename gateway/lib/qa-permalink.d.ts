@@ -1,0 +1,10 @@
+export const QA_ID: RegExp;
+export const QA_CODE: RegExp;
+export const QA_CANONICAL_PATH: RegExp;
+export function qaSlug(title: string, fallback?: string): string;
+export function qaCanonicalPath(code: string, title: string): string;
+export function parseQaPermalink(pathname: string): { code: string; slug: string } | undefined;
+export function legacyQaPathId(pathname: string): string | undefined;
+export function legacyQaId(pathname: string, search: string): string | undefined;
+export function isCanonicalQaPath(pathname: string, search: string, canonical: string): boolean;
+export function qaRedirectTarget(pathname: string, search: string, canonical: string | undefined): string | undefined;

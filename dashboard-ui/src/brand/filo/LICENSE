@@ -1,0 +1,13 @@
+Filo (夹夹) character artwork
+Copyright (c) Joye. All rights reserved.
+
+The files in this directory are rendered artwork of the Filo character from
+the private Jojo & Friends character family. They are NOT covered by the
+license of the surrounding source code. No permission is granted to copy,
+modify, redistribute or reuse them outside this project.
+
+本目录中的文件是 Jojo & Friends 角色家族中 Filo（夹夹）的渲染图。它们不适用本仓库
+代码所用的许可证，保留所有权利；未经许可，不得在本项目之外复制、修改、分发或使用。
+
+Forks and other deployments should delete this directory; the dashboard then
+renders a neutral placeholder instead (see src/mascot.ts).

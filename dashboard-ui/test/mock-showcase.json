@@ -1,0 +1,643 @@
+{
+  "topics": [
+    {
+      "id": "agent-engineering",
+      "name": "Agent 工程",
+      "intro": "从概念到设计、上下文与记忆，最后是评测：群里关于做 agent 的问答按这个顺序整理。",
+      "steps": [
+        "先搞清概念",
+        "设计",
+        "上下文与记忆",
+        "评测"
+      ]
+    },
+    {
+      "id": "coding-tools",
+      "name": "编程工具与选型",
+      "intro": "各家 coding 工具的能力、额度和怎么选。工具变化快，注意更新日期。",
+      "steps": []
+    },
+    {
+      "id": "career",
+      "name": "求职与学习",
+      "intro": "岗位方向、项目准备和学习路线。",
+      "steps": []
+    }
+  ],
+  "entries": [
+    {
+      "id": "split-agents",
+      "points": [
+        "单 agent 先把工具和提示词理顺",
+        "值得拆的三种情况：上下文挤满、真正并行、权限不同",
+        "子 agent 交回短结论 + 证据位置，不要全文"
+      ],
+      "type": "method",
+      "topicId": "agent-engineering",
+      "step": 1,
+      "featured": true,
+      "mayExpire": false,
+      "relatedIds": [
+        "long-context",
+        "repo-harness"
+      ],
+      "discussion": null,
+      "title": "什么时候该把一个 agent 拆成多个",
+      "conclusion": "先别拆：多 agent 要多花几倍 token。只有上下文会被挤满、任务能真正并行、或需要不同权限时才值得拆；拆完让子 agent 只交回结论和证据位置。",
+      "sourceIds": [
+        "5c0000000000000000000001",
+        "5c0000000000000000000002"
+      ],
+      "asOf": "2026-10-01",
+      "createdAt": "2026-09-14T03:12:00Z",
+      "updatedAt": "2026-10-01T06:40:00Z"
+    },
+    {
+      "id": "repo-harness",
+      "points": [
+        "代码在哪：目录说明、架构文档",
+        "守什么规矩：AGENTS.md、模块边界",
+        "怎么验证：测试、类型检查、CI"
+      ],
+      "type": "concept",
+      "topicId": "agent-engineering",
+      "step": 0,
+      "featured": true,
+      "mayExpire": false,
+      "relatedIds": [
+        "eval-size"
+      ],
+      "discussion": null,
+      "title": "repo harness：给 AI 程序员配好的工作环境",
+      "conclusion": "让 agent 知道代码在哪、守什么规矩、怎么跑、怎么验证改对了；有了它，agent 才能自己确认改动，而不是改完就说完成。",
+      "sourceIds": [
+        "5c0000000000000000000003"
+      ],
+      "asOf": "2026-09-15",
+      "createdAt": "2026-09-15T08:05:00Z",
+      "updatedAt": "2026-09-15T08:05:00Z"
+    },
+    {
+      "id": "mcp-when",
+      "points": [],
+      "type": "concept",
+      "topicId": "agent-engineering",
+      "step": 1,
+      "featured": false,
+      "mayExpire": false,
+      "relatedIds": [],
+      "discussion": null,
+      "title": "MCP 什么时候值得用",
+      "conclusion": "一个服务要给多个 agent 客户端用时才值得做成 MCP；只在自己项目里用的工具，直接写成函数更简单。",
+      "sourceIds": [
+        "5c0000000000000000000014"
+      ],
+      "asOf": "2026-09-26",
+      "createdAt": "2026-09-26T06:00:00Z",
+      "updatedAt": "2026-09-26T06:00:00Z"
+    },
+    {
+      "id": "long-context",
+      "points": [
+        "完整记录存文件",
+        "工作状态：目标、已确认的发现、做过什么、下一步",
+        "细节按需读取"
+      ],
+      "type": "method",
+      "topicId": "agent-engineering",
+      "step": 2,
+      "featured": false,
+      "mayExpire": false,
+      "relatedIds": [
+        "split-agents",
+        "memory"
+      ],
+      "discussion": null,
+      "title": "长任务的上下文怎么管",
+      "conclusion": "分三层：完整记录存文件，单独维护一小段工作状态，细节按需读取。每轮喂给模型的是工作状态，不是全部日志。",
+      "sourceIds": [
+        "5c0000000000000000000004"
+      ],
+      "asOf": "2026-09-18",
+      "createdAt": "2026-09-18T11:30:00Z",
+      "updatedAt": "2026-09-18T11:30:00Z"
+    },
+    {
+      "id": "memory",
+      "points": [],
+      "type": "method",
+      "topicId": "agent-engineering",
+      "step": 2,
+      "featured": false,
+      "mayExpire": false,
+      "relatedIds": [
+        "long-context"
+      ],
+      "discussion": null,
+      "title": "Agent 记忆：偏好和经验分开存",
+      "conclusion": "用户偏好和事实结构化存储、按需挑几条进上下文；做事的经验整理成可以按需读的文档。数据量不大时，带摘要的 Markdown 目录就够。",
+      "sourceIds": [
+        "5c0000000000000000000005"
+      ],
+      "asOf": "2026-09-19",
+      "createdAt": "2026-09-19T02:20:00Z",
+      "updatedAt": "2026-09-19T02:20:00Z"
+    },
+    {
+      "id": "eval-size",
+      "points": [
+        "100 条左右误差约正负 8 个点",
+        "固定 harness 换模型，分数不动就是 harness 的问题",
+        "看失败的 trace：找不到文件、工具报错多，多半是 harness"
+      ],
+      "type": "method",
+      "topicId": "agent-engineering",
+      "step": 3,
+      "featured": true,
+      "mayExpire": false,
+      "relatedIds": [
+        "repo-harness"
+      ],
+      "discussion": null,
+      "title": "Agent 评测：多少条才够，问题出在哪",
+      "conclusion": "20 条分不清 10 个点的差距，先用 50～100 条覆盖主要场景再持续补线上错误；效果差时固定一边换另一边，判断卡在 harness 还是模型。",
+      "sourceIds": [
+        "5c0000000000000000000006",
+        "5c0000000000000000000007"
+      ],
+      "asOf": "2026-09-30",
+      "createdAt": "2026-09-20T09:45:00Z",
+      "updatedAt": "2026-09-30T13:10:00Z"
+    },
+    {
+      "id": "browser-tools",
+      "points": [],
+      "type": "comparison",
+      "topicId": "coding-tools",
+      "step": null,
+      "featured": true,
+      "mayExpire": true,
+      "relatedIds": [
+        "plan-limits"
+      ],
+      "discussion": null,
+      "title": "coding 工具能不能自己开浏览器验证页面",
+      "conclusion": "分清“内置网页预览”和“agent 能自己操作浏览器”；选工具时看它能不能读控制台和网络请求，这样才能改完自己验证。",
+      "sourceIds": [
+        "5c0000000000000000000008"
+      ],
+      "asOf": "2026-09-17",
+      "createdAt": "2026-09-17T07:00:00Z",
+      "updatedAt": "2026-09-17T07:00:00Z"
+    },
+    {
+      "id": "plan-limits",
+      "points": [],
+      "type": "method",
+      "topicId": "coding-tools",
+      "step": null,
+      "featured": false,
+      "mayExpire": true,
+      "relatedIds": [
+        "browser-tools"
+      ],
+      "discussion": null,
+      "title": "coding plan 的 5 小时限额怎么用",
+      "conclusion": "5 小时是滚动窗口：重活集中在一个窗口做；长任务先出计划、确认后再执行，少浪费额度。",
+      "sourceIds": [
+        "5c0000000000000000000009"
+      ],
+      "asOf": "2026-09-21",
+      "createdAt": "2026-09-21T04:00:00Z",
+      "updatedAt": "2026-09-21T04:00:00Z"
+    },
+    {
+      "id": "ai-infra",
+      "points": [
+        "边界判据：换个任务还成不成立",
+        "方向：算子、训练与推理优化、平台与服务",
+        "项目要有可量化的前后对比"
+      ],
+      "type": "career",
+      "topicId": "career",
+      "step": null,
+      "featured": true,
+      "mayExpire": false,
+      "relatedIds": [
+        "ai-value"
+      ],
+      "discussion": null,
+      "title": "AI infra 是什么，项目怎么准备",
+      "conclusion": "换一个完全不同的任务还成立的是 infra，否则是 agent 开发。infra 是一组岗位，先定方向；推理优化最常见，做一个小模型推理服务并给出优化前后的数据。",
+      "sourceIds": [
+        "5c0000000000000000000010",
+        "5c0000000000000000000011"
+      ],
+      "asOf": "2026-09-24",
+      "createdAt": "2026-09-23T10:15:00Z",
+      "updatedAt": "2026-09-24T12:30:00Z"
+    },
+    {
+      "id": "ai-value",
+      "points": [],
+      "type": "discussion",
+      "topicId": null,
+      "step": null,
+      "featured": true,
+      "mayExpire": false,
+      "relatedIds": [
+        "ai-infra"
+      ],
+      "discussion": {
+        "sides": [
+          {
+            "label": "担心被取代",
+            "reasons": [
+              "测试集一给，AI 就能把 agent 写好",
+              "真实工作大多是照抄成熟方案"
+            ]
+          },
+          {
+            "label": "价值转移了",
+            "reasons": [
+              "测试全绿往往只说明测了已经想到的情况",
+              "方案的前提在新场景成不成立，还得靠人判断"
+            ]
+          }
+        ],
+        "consensus": "重复劳动交给 AI，人负责定义问题和验收。"
+      },
+      "title": "AI 写代码之后，工程师还剩什么价值",
+      "conclusion": "重复劳动会被 AI 接走，工程师的价值转向定义问题、发现 AI 没想到的风险，以及判断方案在新场景还成不成立。",
+      "sourceIds": [
+        "5c0000000000000000000012",
+        "5c0000000000000000000013"
+      ],
+      "asOf": "2026-10-02",
+      "createdAt": "2026-10-02T03:00:00Z",
+      "updatedAt": "2026-10-02T03:20:00Z"
+    }
+  ],
+  "conversations": [
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000001023",
+      "t": "2026-10-21T12:00:00Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000001023",
+        "t": "2026-10-21T11:59:00Z",
+        "role": "user",
+        "speaker": "群友",
+        "text": "群里聊过怎么给 agent 加记忆系统吗？简单说两句。"
+      },
+      "answer": {
+        "id": "5c0000000000000000001023a",
+        "t": "2026-10-21T12:00:00Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "可以先看知识库里的记忆条目。来源：（https://example.com/qa/9faa8d49）。简单说几句：分层存偏好和经验，按需读文档比整段日志塞进上下文更稳。参考（https://example.com/updates），LangMem 也可以看。条目 https://example.com/wiki/Foo（bar）。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000001",
+      "t": "2026-09-14T03:12:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000001",
+        "t": "2026-09-14T03:12:00Z",
+        "role": "user",
+        "speaker": "小鹿",
+        "text": "什么时候该把一个 agent 拆成多个？我现在一个 agent 要干五六件事。"
+      },
+      "answer": {
+        "id": "5c0000000000000000000001a",
+        "t": "2026-09-14T03:12:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "先别急着拆。多数时候单个 agent 把工具和提示词理顺就够了；多 agent 通常要多花几倍 token，还得处理它们之间怎么交接结果。\n\n值得拆的大概三种情况：\n1. 某一步要读大量材料，会把主流程的上下文挤满；\n2. 几件事能真正并行；\n3. 需要不同权限，比如只读调研和能改代码的分开。\n\n你现在五六件事，先看它们是不是在抢同一份上下文。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000002",
+      "t": "2026-10-01T06:40:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000002",
+        "t": "2026-10-01T06:40:00Z",
+        "role": "user",
+        "speaker": "阿杰",
+        "text": "接着上次拆 agent 的话题：子 agent 的结果怎么交回来？全文塞回去吗？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000002a",
+        "t": "2026-10-01T06:40:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "不要全文塞回。让子 agent 交一份短结论加证据位置，比如“结论、看了哪些文件、还有什么没确认”，主 agent 需要细节时再去读。\n\n这样主流程的上下文才不会被撑爆，这也是拆分的意义。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000003",
+      "t": "2026-09-15T08:05:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000003",
+        "t": "2026-09-15T08:05:00Z",
+        "role": "user",
+        "speaker": "Momo",
+        "text": "repo harness 是什么意思？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000003a",
+        "t": "2026-09-15T08:05:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "可以理解成给 AI 程序员准备好的仓库工作环境：\n- 代码在哪：目录说明、架构文档；\n- 守什么规矩：AGENTS.md、模块边界；\n- 怎么跑起来：安装、启动、测试的脚本；\n- 怎么知道改对了：测试、类型检查、CI。\n\n没有这些，agent 只能猜启动方式，改完就说完成；有了这些，它能自己跑测试确认。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000004",
+      "t": "2026-09-18T11:30:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000004",
+        "t": "2026-09-18T11:30:00Z",
+        "role": "user",
+        "speaker": "小鹿",
+        "text": "agent 跑长任务，上下文越来越长，怎么管？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000004a",
+        "t": "2026-09-18T11:30:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "别一直往消息里追加，满了再粗暴总结。可以分三层：\n1. 完整记录存文件；\n2. 当前工作状态单独维护一小段：目标、已确认的发现、做过什么、下一步；\n3. 细节按需读取。\n\n每轮喂给模型的是工作状态，不是全部日志。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000005",
+      "t": "2026-09-19T02:20:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000005",
+        "t": "2026-09-19T02:20:00Z",
+        "role": "user",
+        "speaker": "Kiko",
+        "text": "agent 记忆方案有推荐吗？想让它记住用户偏好。"
+      },
+      "answer": {
+        "id": "5c0000000000000000000005a",
+        "t": "2026-09-19T02:20:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "先分清两种记忆：用户偏好和事实，适合结构化存起来，每次挑相关的几条放进上下文；做事的经验，更适合整理成能按需读的文档。\n\n现成方案可以看 Mem0 这一类，但数据量不大时，一个带摘要的 Markdown 目录往往就够了。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000006",
+      "t": "2026-09-20T09:45:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000006",
+        "t": "2026-09-20T09:45:00Z",
+        "role": "user",
+        "speaker": "阿杰",
+        "text": "Agent eval 要多少条才算有用？我现在只有 20 条。"
+      },
+      "answer": {
+        "id": "5c0000000000000000000006a",
+        "t": "2026-09-20T09:45:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "看你想分辨多大的差距。二三十条的时候，通过率从 70% 掉到 60%，你分不清是真变差了还是运气；一百条左右误差大约正负 8 个点，几百条才看得出小差距。\n\n建议先用 50～100 条覆盖主要场景，再把线上出过的错不断补进去。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000007",
+      "t": "2026-09-30T13:10:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000007",
+        "t": "2026-09-30T13:10:00Z",
+        "role": "user",
+        "speaker": "Momo",
+        "text": "怎么判断 agent 效果差是卡在 harness 还是模型上？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000007a",
+        "t": "2026-09-30T13:10:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "控制变量，一次只动一个：\n- 固定 harness，换更强的模型：分数不动，问题在 harness；\n- 固定模型，改 harness：分数明显变，说明 harness 还有空间。\n\n再翻失败的 trace：找不到文件、工具报错多，多半是 harness 的问题。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000008",
+      "t": "2026-09-17T07:00:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000008",
+        "t": "2026-09-17T07:00:00Z",
+        "role": "user",
+        "speaker": "Kiko",
+        "text": "现在哪些 coding 工具能自己开浏览器测页面？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000008a",
+        "t": "2026-09-17T07:00:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "先区分“内置网页预览”和“agent 能自己操作浏览器”。后者是 agent 改完代码自己打开页面点一点、看控制台报错，再接着修。\n\n主流的编辑器类工具都在加这个能力，选的时候重点看能不能读控制台和网络请求。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000009",
+      "t": "2026-09-21T04:00:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000009",
+        "t": "2026-09-21T04:00:00Z",
+        "role": "user",
+        "speaker": "小周",
+        "text": "订阅的 coding plan 都有 5 小时限额，怎么用比较划算？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000009a",
+        "t": "2026-09-21T04:00:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "5 小时是滚动窗口，不是每天固定时间重置。重活集中在一个窗口里做，规划和小改动放到另一个窗口。\n\n长任务前先让它出计划，你确认后再执行，能少浪费很多额度。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000010",
+      "t": "2026-09-23T10:15:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000010",
+        "t": "2026-09-23T10:15:00Z",
+        "role": "user",
+        "speaker": "小周",
+        "text": "AI infra 和 agent 开发的边界在哪？想转方向。"
+      },
+      "answer": {
+        "id": "5c0000000000000000000010a",
+        "t": "2026-09-23T10:15:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "一个判据：你改的东西，换成一个完全不同的 agent 任务还成不成立。成立的是 infra，比如推理吞吐、缓存命中率、调度；不成立的是 agent 开发，比如这个任务的工具设计和提示词。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000011",
+      "t": "2026-09-24T12:30:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000011",
+        "t": "2026-09-24T12:30:00Z",
+        "role": "user",
+        "speaker": "Kiko",
+        "text": "准备 AI infra 岗位，项目怎么选？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000011a",
+        "t": "2026-09-24T12:30:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "AI infra 是一组岗位：写算子、分布式训练和推理优化、平台和服务。先定方向。\n\n推理优化最常见：可以做一个小模型的推理服务，量出吞吐和延迟，再做一两项优化，给出前后对比的数据。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000012",
+      "t": "2026-10-02T03:00:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000012",
+        "t": "2026-10-02T03:00:00Z",
+        "role": "user",
+        "speaker": "阿杰",
+        "text": "AI 都能把 agent 写好了，我们是不是成了 coding agent 的文员？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000012a",
+        "t": "2026-10-02T03:00:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "这句话的前提有个陷阱：测试集一给就全绿，多半说明测试集只测了你已经想到的情况。\n\n真正的价值在想到 AI 没想到的：并发、数据迁移、边界条件。“会抄”和“知道抄来之后哪里会炸”差别很大。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000013",
+      "t": "2026-10-02T03:20:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000013",
+        "t": "2026-10-02T03:20:00Z",
+        "role": "user",
+        "speaker": "Momo",
+        "text": "可现实里大部分工作就是照抄成熟方案啊。"
+      },
+      "answer": {
+        "id": "5c0000000000000000000013a",
+        "t": "2026-10-02T03:20:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "这一半是真的，工程工作本来就大多是把已知方案搬到新场景。\n\n但搬的时候要判断原方案的前提在你这里还成不成立，比如数据量、并发、权限，这一步还得靠人。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000014",
+      "t": "2026-09-26T06:00:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000014",
+        "t": "2026-09-26T06:00:00Z",
+        "role": "user",
+        "speaker": "小周",
+        "text": "MCP 现在还值得学吗？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000014a",
+        "t": "2026-09-26T06:00:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "值得了解，但不是所有工具都要做成 MCP。它适合把一个服务提供给多个 agent 客户端用；只在自己项目里用的工具，直接写成函数更简单。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000015",
+      "t": "2026-09-27T08:00:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000015",
+        "t": "2026-09-27T08:00:00Z",
+        "role": "user",
+        "speaker": "Kiko",
+        "text": "有没有能总结 B 站视频的工具？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000015a",
+        "t": "2026-09-27T08:00:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "有现成的网页工具，贴链接就能出总结；想接进自己的 agent，可以先拿字幕，再让模型分段总结。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000016",
+      "t": "2026-09-28T02:00:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000016",
+        "t": "2026-09-28T02:00:00Z",
+        "role": "user",
+        "speaker": "小鹿",
+        "text": "闲置的 1 核 2G 服务器能拿来干嘛？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000016a",
+        "t": "2026-09-28T02:00:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "适合长期挂着跑小服务：个人博客、定时脚本、消息机器人、反向代理。别在上面编译大项目，内存会不够。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000017",
+      "t": "2026-10-12T04:00:40Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000017",
+        "t": "2026-10-12T04:00:00Z",
+        "role": "user",
+        "speaker": "小林",
+        "text": "准备面试时，项目经历应该怎么讲？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000017a",
+        "t": "2026-10-12T04:00:40Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "面试里讲项目，先说谁需要它、难在哪、你怎么取舍，再补一个能核对的结果。"
+      }
+    }
+  ]
+}

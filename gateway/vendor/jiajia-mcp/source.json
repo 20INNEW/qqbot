@@ -1,0 +1,14 @@
+{
+  "$comment": "这几份 schema 的来源和每个文件的 sha256。gateway/test/mcp-vendor.test.js 校验它们对得上：拷贝不能在本仓库改，要改就回 jiajia-mcp 改、打下一个 tag 再整份覆盖，并更新这里（#1186 维护者评论）。notInTag 里的文件还没有进入上面的 tag：字节仍由 sha256 锁住，打出含该文件的 tag 后从 notInTag 删掉并改 tag、commit（#1617）。",
+  "repository": "Joye-Co/jiajia-mcp",
+  "tag": "v0.1.0-rc.4",
+  "commit": "21199d41629b05a2899025f212bf4115a76e3186",
+  "notInTag": ["instructions.json"],
+  "sha256": {
+    "tools.json": "91f22f8db476a32b954dd0757f7e2ee481622a5a1d82fc009db00bfb2b65c914",
+    "prompts.json": "21febcedbb74bb44eb7757668f6a8e9d1a368cb4fb12d9a6c9f37b571d59913b",
+    "compat.json": "0731a4e01042caef377c2b4f2d4b28094d167e646dc806f25ae203e9f22dd51c",
+    "safety-cases.json": "5063d7abb95a8119ac4625fde4d4913d704ccf2334461099e8602789068796ac",
+    "instructions.json": "8f3567fdc9fdaebf9f0bbc72e4d3334a940c1221b6efa4f643c494a4fba9c15a"
+  }
+}

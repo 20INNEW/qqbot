@@ -1,0 +1,541 @@
+{
+  "users": {
+    "section": "users",
+    "zone": "Australia/Melbourne",
+    "from": "2026-10-20",
+    "to": "2026-10-21",
+    "previous": {
+      "from": "2026-10-18",
+      "to": "2026-10-19"
+    },
+    "asOf": "2026-10-23T01:02:03.000Z",
+    "timezone": "Australia/Melbourne",
+    "newAccounts": {
+      "value": 0,
+      "previous": 0,
+      "delta": 0,
+      "ratio": null
+    },
+    "activeAccounts": {
+      "value": 1,
+      "previous": 0,
+      "delta": 1,
+      "ratio": null
+    },
+    "deleted": {
+      "value": 0,
+      "previous": 0,
+      "delta": 0,
+      "ratio": null
+    },
+    "bindings": {
+      "bound": {
+        "value": 0,
+        "previous": 0,
+        "delta": 0,
+        "ratio": null
+      },
+      "rate": {
+        "value": 0,
+        "previous": 0,
+        "delta": 0,
+        "ratio": null
+      },
+      "accounts": {
+        "value": 2,
+        "previous": 2,
+        "delta": 0,
+        "ratio": 1
+      }
+    },
+    "guest": {
+      "calendar": "Asia/Shanghai",
+      "cleanupDays": 8,
+      "limit": 200,
+      "questions": {
+        "value": 0,
+        "previous": 0,
+        "delta": 0,
+        "ratio": null
+      },
+      "capHits": {
+        "value": 0,
+        "previous": 0,
+        "delta": 0,
+        "ratio": null
+      },
+      "days": [
+        {
+          "day": "2026-10-20",
+          "questions": 0,
+          "capped": false
+        },
+        {
+          "day": "2026-10-21",
+          "questions": 0,
+          "capped": false
+        }
+      ]
+    },
+    "login": {
+      "calendar": "UTC",
+      "cleanupDays": 2,
+      "sends": {
+        "value": 0,
+        "previous": 0,
+        "delta": 0,
+        "ratio": null
+      },
+      "days": [
+        {
+          "day": "2026-10-20",
+          "sends": 0
+        },
+        {
+          "day": "2026-10-21",
+          "sends": 0
+        }
+      ]
+    }
+  },
+  "group": {
+    "section": "group",
+    "zone": "Australia/Melbourne",
+    "from": "2026-10-20",
+    "to": "2026-10-21",
+    "previous": {
+      "from": "2026-10-18",
+      "to": "2026-10-19"
+    },
+    "asOf": "2026-10-23T01:02:03.000Z",
+    "turns": {
+      "current": 4,
+      "previous": 1,
+      "ratio": 3
+    },
+    "answered": {
+      "current": 1,
+      "previous": 1,
+      "ratio": 0
+    },
+    "status": {
+      "ok": {
+        "current": 1,
+        "previous": 1,
+        "ratio": 0
+      },
+      "refused": {
+        "current": 1,
+        "previous": 0,
+        "ratio": null
+      },
+      "failed": {
+        "current": 1,
+        "previous": 0,
+        "ratio": null
+      },
+      "timeout": {
+        "current": 0,
+        "previous": 0,
+        "ratio": null
+      },
+      "aborted": {
+        "current": 0,
+        "previous": 0,
+        "ratio": null
+      },
+      "dropped": {
+        "current": 1,
+        "previous": 0,
+        "ratio": null
+      }
+    },
+    "failures": {
+      "queue": {
+        "current": 1,
+        "previous": 0,
+        "ratio": null
+      },
+      "rate_limit": {
+        "current": 1,
+        "previous": 0,
+        "ratio": null
+      }
+    },
+    "fallback": {
+      "current": 1,
+      "previous": 0,
+      "ratio": null
+    },
+    "fallbackShare": {
+      "current": 0.25,
+      "previous": 0,
+      "points": 0.25
+    },
+    "toolCalls": {
+      "current": 8,
+      "previous": 2,
+      "ratio": 3
+    },
+    "p50Ms": {
+      "current": 40,
+      "previous": 80,
+      "ratio": -0.5
+    },
+    "p95Ms": {
+      "current": 40,
+      "previous": 80,
+      "ratio": -0.5
+    },
+    "refusalHits": {
+      "current": 1,
+      "previous": 0,
+      "ratio": null
+    },
+    "days": [
+      {
+        "day": "2026-10-20",
+        "turns": 2,
+        "ok": 1,
+        "refused": 0,
+        "failed": 1,
+        "timeout": 0,
+        "aborted": 0,
+        "dropped": 0,
+        "fallback": 1,
+        "toolCalls": 4,
+        "refusalHits": 1
+      },
+      {
+        "day": "2026-10-21",
+        "turns": 2,
+        "ok": 0,
+        "refused": 1,
+        "failed": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "dropped": 1,
+        "fallback": 0,
+        "toolCalls": 4,
+        "refusalHits": 0
+      }
+    ]
+  },
+  "health": {
+    "section": "health",
+    "zone": "Australia/Melbourne",
+    "from": "2026-10-20",
+    "to": "2026-10-21",
+    "previous": {
+      "from": "2026-10-18",
+      "to": "2026-10-19"
+    },
+    "asOf": "2026-10-23T01:02:03.000Z",
+    "web": {
+      "failed": {
+        "current": 1,
+        "previous": 0,
+        "ratio": null
+      },
+      "timeout": {
+        "current": 0,
+        "previous": 0,
+        "ratio": null
+      },
+      "days": [
+        {
+          "day": "2026-10-20",
+          "failed": 1,
+          "timeout": 0
+        },
+        {
+          "day": "2026-10-21",
+          "failed": 0,
+          "timeout": 0
+        }
+      ]
+    },
+    "group": {
+      "failed": {
+        "current": 1,
+        "previous": 0,
+        "ratio": null
+      },
+      "timeout": {
+        "current": 0,
+        "previous": 0,
+        "ratio": null
+      },
+      "fallback": {
+        "current": 1,
+        "previous": 0,
+        "ratio": null
+      },
+      "days": [
+        {
+          "day": "2026-10-20",
+          "failed": 1,
+          "timeout": 0,
+          "fallback": 1
+        },
+        {
+          "day": "2026-10-21",
+          "failed": 0,
+          "timeout": 0,
+          "fallback": 0
+        }
+      ]
+    },
+    "alerts": {
+      "groups": 2,
+      "ingestFailures": 5,
+      "ingestAlerted": 1,
+      "mentionAlerted": 1
+    }
+  },
+  "ops": {
+    "section": "ops",
+    "zone": "Australia/Melbourne",
+    "from": "2026-10-20",
+    "to": "2026-10-21",
+    "previous": {
+      "from": "2026-10-18",
+      "to": "2026-10-19"
+    },
+    "asOf": "2026-10-23T01:02:03.000Z",
+    "reports": {
+      "runs": {
+        "total": 2,
+        "published": 1,
+        "byStatus": {
+          "failed": 1,
+          "review_accepted": 1
+        },
+        "byReason": {
+          "no_public_sources": 1,
+          "": 1
+        },
+        "previousTotal": 0,
+        "previousPublished": 0,
+        "delta": 2,
+        "publishedDelta": 1
+      },
+      "deliveries": {
+        "byState": {
+          "sending": 0,
+          "sent": 0,
+          "failed": 0,
+          "unknown": 0
+        },
+        "successRate": null,
+        "previousByState": {
+          "sending": 0,
+          "sent": 0,
+          "failed": 0,
+          "unknown": 0
+        },
+        "previousSuccessRate": null,
+        "delta": null
+      }
+    },
+    "mail": {
+      "subscribers": {
+        "enabled": 0,
+        "byKind": {
+          "weekly": 0,
+          "release": 0
+        },
+        "updated": 0,
+        "previousUpdated": 0,
+        "delta": 0
+      },
+      "deliveries": {
+        "byStatus": {
+          "sending": 0,
+          "sent": 1,
+          "failed": 1
+        },
+        "successRate": 0.5,
+        "previousByStatus": {
+          "sending": 0,
+          "sent": 0,
+          "failed": 0
+        },
+        "previousSuccessRate": null,
+        "delta": null
+      }
+    }
+  },
+  "snapshot": {
+    "timeZone": "Australia/Melbourne",
+    "from": "2026-10-20",
+    "to": "2026-10-21",
+    "asOf": "2026-10-21",
+    "items": [
+      {
+        "period": "day",
+        "day": "2026-10-21",
+        "excluded_sessions": 0,
+        "visitors": 3,
+        "pageviews": 3,
+        "ask_questions": 1,
+        "ask_successes": 0,
+        "ask_failures": 1,
+        "ask_rate_limited": 0,
+        "ask_first_token_ms_median": null,
+        "ask_total_ms_median": null,
+        "ask_empty_retrieval": 0,
+        "ask_entry_bottom_right": 0,
+        "ask_entry_top_bar": 0,
+        "ask_entry_home": 0,
+        "searches": 0,
+        "searches_zero_result": 0,
+        "login_page_opens": 1,
+        "login_successes": 0,
+        "devices_registered": 0,
+        "onboarding_welcome": 0,
+        "onboarding_first_question": 0,
+        "onboarding_bind_qq": 0,
+        "basis_version": "2026-11-02",
+        "note": "fixture",
+        "json": {
+          "northStar": {
+            "openedOrAnswered": 0,
+            "openedOrAnsweredAccounts": 0,
+            "confirmedUseful": 0
+          },
+          "funnel": {
+            "login": [
+              {
+                "step": "login_cta_click",
+                "visitors": 0
+              },
+              {
+                "step": "打开 /login",
+                "visitors": 1
+              },
+              {
+                "step": "login_success",
+                "visitors": 0
+              },
+              {
+                "step": "login_success（新用户）",
+                "visitors": 0
+              },
+              {
+                "step": "onboarding_step 完成",
+                "visitors": 0
+              },
+              {
+                "step": "QQ绑定",
+                "visitors": 0
+              }
+            ],
+            "ask": [
+              {
+                "step": "问夹夹入口",
+                "visitors": 0
+              },
+              {
+                "step": "提问",
+                "visitors": 1
+              },
+              {
+                "step": "问夹夹回答成功",
+                "visitors": 0
+              },
+              {
+                "step": "回答反馈",
+                "visitors": 0
+              }
+            ]
+          },
+          "topQuestions": [
+            {
+              "term": "怎么投简历",
+              "count": 1
+            }
+          ],
+          "topContent": [],
+          "topZeroTerms": [],
+          "sources": {
+            "byKind": {
+              "搜索引擎": 1,
+              "AI 搜索": 0,
+              "QQ": 1,
+              "其他外链": 0,
+              "直接": 1
+            },
+            "topReferrers": [
+              {
+                "domain": "https://qm.qq.com/",
+                "sessions": 1
+              },
+              {
+                "domain": "https://www.google.com/",
+                "sessions": 1
+              }
+            ]
+          },
+          "topPages": [
+            {
+              "path": "/",
+              "count": 1
+            },
+            {
+              "path": "/entries",
+              "count": 1
+            },
+            {
+              "path": "/login",
+              "count": 1
+            }
+          ]
+        },
+        "written_at": "2026-10-22T00:00:00Z"
+      }
+    ]
+  },
+  "emptySnapshot": {
+    "timeZone": "Australia/Melbourne",
+    "from": "2026-09-01",
+    "to": "2026-09-02",
+    "asOf": null,
+    "items": []
+  },
+  "usage": {
+    "since": "2026-10-21",
+    "weeks": [
+      {
+        "week": "2026-10-19",
+        "active": 1,
+        "newAccounts": 2,
+        "returnedNextWeek": null
+      }
+    ],
+    "crawlers": {
+      "from": "2026-10-20",
+      "to": "2026-10-21",
+      "items": [
+        {
+          "bot": "Googlebot",
+          "verified": true,
+          "total": 4,
+          "statuses": {
+            "2xx": 3,
+            "3xx": 0,
+            "4xx": 1,
+            "5xx": 0
+          },
+          "errors": 1,
+          "kinds": {
+            "qa": 4
+          },
+          "kindErrors": {
+            "qa": 1
+          }
+        }
+      ]
+    }
+  }
+}

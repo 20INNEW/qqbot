@@ -1,0 +1,26 @@
+[Unit]
+Description=qqbot Connector Relay Service (%i)
+After=network-online.target qqbot-app@%i.service
+Wants=qqbot-app@%i.service
+
+[Service]
+Type=simple
+User=qqbot
+Group=qqbot
+WorkingDirectory=/opt/qqbot/%i
+ExecStart=/usr/local/bin/node --no-warnings=ExperimentalWarning /opt/qqbot/%i/node_modules/tsx/dist/cli.mjs /opt/qqbot/%i/src/server/qqbot-connector.ts --env-file /etc/qqbot/%i.env
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+KillSignal=SIGTERM
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=qqbot-connector-%i
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/qqbot/%i
+
+[Install]
+WantedBy=multi-user.target

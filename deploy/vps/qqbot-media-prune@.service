@@ -1,0 +1,9 @@
+[Unit]
+Description=Prune expired qqbot-media objects (>7 days) (%i)
+
+[Service]
+Type=oneshot
+User=qqbot
+Group=qqbot
+ExecStart=/usr/bin/find /srv/qqbot/%i/blobs/media -type f -mtime +7 -delete
+ExecStartPost=/usr/bin/find /srv/qqbot/%i/blobs/media -mindepth 1 -type d -empty -delete

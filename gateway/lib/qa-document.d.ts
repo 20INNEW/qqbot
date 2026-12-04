@@ -1,0 +1,14 @@
+export function stripContacts(text: string): string;
+export function qaPublicText(text: string): string;
+export function qaReadableQuestion(question: string): string;
+export function qaTitle(question: string): string;
+export function qaDescription(question: string, answer: string): string;
+export function applyQaDocument(html: string, document: { title: string; description: string; canonical: string; article: string; noindex: boolean; ogType?: string; jsonLd?: string; alternate?: string }): string;
+export function qaContent(question: string, answer: string): { title: string; answer: string };
+export function entryContent(entry: unknown): { title: string; conclusion: string; points: string[]; sides: { label: string; reasons: string[] }[]; consensus: string; sources: string[] };
+export function stripReplyPrefix(text: string): string;
+export function qaBodyHtml(text: string, options?: { stripReply?: boolean }): string;
+export function qaArticle(question: string, answer: string, extra?: { topic?: unknown; related?: unknown[]; path?: string; mcp?: boolean; provenance?: string }): string;
+export function qaRelatedLinks(related: unknown, selfPath?: string): { href: string; label: string }[];
+export function qaDocument(question: string, answer: string, canonical: string, noindex?: boolean, lowInfo?: boolean, extra?: { topic?: unknown; related?: unknown[]; path?: string; lowInfo?: boolean; geo?: { provenance?: string; jsonLd?: string } } | boolean): { title: string; description: string; canonical: string; article: string; noindex: boolean; jsonLd?: string };
+export function esc(value: unknown): string;

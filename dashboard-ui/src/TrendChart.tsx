@@ -1,0 +1,7 @@
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
+import type { Stats } from './types'
+export default function TrendChart({ stats, large = false, empty = '此范围内暂无公开记录' }: { stats: Stats; large?: boolean; empty?: string }) {
+  if (!stats.dailyTrend.length) return <div className="py-12 text-center text-sm text-muted-foreground">{empty}</div>
+  return <ChartContainer config={{ user: { label: '群友消息', color: 'var(--chart-1)' }, bot: { label: 'AI 回答', color: 'var(--chart-2)' } }} className={large ? 'h-[300px] w-full mt-8' : 'h-[130px] w-full mt-4'}><AreaChart data={stats.dailyTrend} margin={{ left: large ? 0 : -20, right: 12, top: 5, bottom: 0 }}><CartesianGrid vertical={false} strokeDasharray="3 3" /><XAxis dataKey="date" tickFormatter={v => String(v).slice(5).replace('-', '/')} axisLine={false} tickLine={false} tickMargin={10} fontSize={10} minTickGap={15} />{large && <YAxis allowDecimals={false} axisLine={false} tickLine={false} width={35} />}<ChartTooltip content={<ChartTooltipContent />} /><Area type="monotone" dataKey="user" stroke="var(--color-user)" fill="var(--color-user)" fillOpacity={0.1} strokeWidth={2} isAnimationActive={false} /><Area type="monotone" dataKey="bot" stroke="var(--color-bot)" fill="var(--color-bot)" fillOpacity={0.06} strokeWidth={1.5} isAnimationActive={false} /></AreaChart></ChartContainer>
+}

@@ -1,0 +1,17 @@
+# Every text file is stored and checked out with LF, on every platform. With core.autocrlf=true,
+# Windows checkouts otherwise got CRLF: bash then ran `set -\r` in shell scripts, and byte-exact
+# fixtures changed (#65).
+* text=auto eol=lf
+
+# Binary content: never convert or diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.sqlite binary
+*.bcmap binary
+*.woff2 binary
+# PDF cross-reference lines contain format-significant trailing spaces.
+*.pdf binary

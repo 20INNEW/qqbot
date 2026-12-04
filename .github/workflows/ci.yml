@@ -1,0 +1,205 @@
+name: CI
+# Secretless checks for every PR and for main. Required on main (branch protection):
+# typecheck, suites, gateway, hygiene. Real models, QQ and deployment are never touched here.
+# A pull request that only changes dashboard-ui/ or documentation (.md at the root or .agents/skills/, #737)
+# skips typecheck and suites (#200, #653);
+# gateway skips on such PRs too, and whenever the diff misses its dependency paths (#675, scripts/ci/gateway-paths.mjs):
+# a job skipped by `if` counts as passing for branch protection, while a workflow skipped by path
+# filters would leave required checks pending. Push, schedule and manual runs always run everything.
+# `pnpm typecheck` runs inside `suites` after dependencies are installed (#653). The `typecheck`
+# job only reports that result so the required check name stays `typecheck`. It uses always(): a failed
+# or cancelled `suites` job must fail the check, not skip it (a skip would count as passing).
+# `suites` runs all auto-discovered offline tests in a single job via `node scripts/ci/run-suites.mjs`
+# using Node 24 native TypeScript transform and `--test-concurrency` (#1721).
+# The required check `hygiene` is the `changes` job's name (#674).
+# Classification and the hygiene scripts share that job. A failed step clears the job outputs;
+# downstream conditions must keep running (an empty backend is not `false`). Do not require
+# `needs.changes.result == 'success'`: a skip would count as passing for branch protection.
+# Where jobs run comes from the repository variable CI_RUNS_ON: unset is GitHub's ubuntu-24.04;
+# Blacksmith ("blacksmith-2vcpu-ubuntu-2404") and WSL self-hosted Linux runners ('["self-hosted","qqbot-ci","win-wsl"]',
+# win-1..4) both report `runner.environment == 'self-hosted'`. Mac mini CI runners are retired.
+# workflow_dispatch below is already the manual discovery trigger; `suites` passes `--discover`.
+# Do not change runs-on on the CI_RUNS_ON jobs to move hosts.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 20 * * 1' # weekly discovery run: every offline suite, report only
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+env:
+  NODE_VERSION: '24'
+  PNPM_VERSION: '10.34.5'
+jobs:
+  # Job id stays `changes` so `needs` and `needs.changes.outputs.backend` stay valid.
+  # `name` is the branch-protection check `hygiene` (#674).
+  changes:
+    name: hygiene
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+      gateway: ${{ steps.scope.outputs.gateway }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # PR merge commit and its base parent; the release-announcement guard diffs HEAD^1 (#488)
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false # no pnpm in this job
+      - id: scope
+        run: node scripts/ci/changed-scope.mjs
+      # After classification. A failure here fails the job and clears outputs; it must
+      # not use continue-on-error, or the required hygiene check would stay green.
+      - run: node scripts/ci/check-hygiene.mjs
+      - name: CI script tests
+        run: node --test scripts/ci/*.test.mjs
+
+  # Reports `suites`'s `pnpm typecheck` (#653). No install: the command runs in `suites`
+  # after dependencies are installed. needs does not depend on source order.
+  typecheck:
+    name: typecheck
+    needs: [changes, suites]
+    # always(): a failed or cancelled typecheck must fail this check, not skip it (a skip counts as passing).
+    if: ${{ always() }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    steps:
+      - name: Typecheck passed inside suites, or suites was skipped for a UI-only change
+        env:
+          TYPECHECK: ${{ needs.suites.outputs.typecheck }}
+          SUITES: ${{ needs.suites.result }}
+          BACKEND: ${{ needs.changes.outputs.backend }}
+        run: |
+          echo "typecheck: ${TYPECHECK:-empty} (suites: $SUITES, backend checks needed: ${BACKEND:-unknown})"
+          [ "$TYPECHECK" = success ] || { [ "$SUITES" = skipped ] && [ "$BACKEND" = false ]; }
+
+  # Auto-discovers and runs offline suites with Node 24 native TS transform and parallel workers (#1721).
+  # Also runs `pnpm typecheck` after install (#653).
+  suites:
+    name: suites
+    needs: changes
+    # Same rule as typecheck: hygiene failure leaves backend empty and suites still runs (#674).
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
+    outputs:
+      typecheck: ${{ steps.typecheck.outputs.typecheck }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      # Self-hosted runners can share ~/setup-pnpm across concurrent jobs. Give each job its own
+      # dest. GitHub-hosted ubuntu keeps the action default (no dest input).
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        if: runner.environment != 'self-hosted'
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        if: runner.environment == 'self-hosted'
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          dest: ${{ runner.temp }}/setup-pnpm
+      # GitHub-hosted keeps cache: pnpm. Self-hosted must not upload the pnpm store:
+      # this pin also saves it when package-manager-cache stays at its default.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: runner.environment != 'self-hosted'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: runner.environment == 'self-hosted'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      # GitHub-hosted ubuntu uses actions/setup-python; self-hosted jobs install CPython 3.12
+      # without sudo via uv into RUNNER_TEMP (scripts/ci/install-python-user.sh).
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: runner.environment != 'self-hosted'
+        with:
+          python-version: '3.12'
+      - name: Python 3.12 without sudo
+        if: runner.environment == 'self-hosted'
+        run: bash scripts/ci/install-python-user.sh
+      # Default store follows PNPM_HOME (the per-job temp dest) and is deleted with the job.
+      # Self-hosted jobs keep it in the runner user's home (#669).
+      - name: Persistent pnpm store
+        if: runner.environment == 'self-hosted'
+        run: bash scripts/ci/persistent-pnpm-store.sh
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: pnpm typecheck
+        id: typecheck
+        run: |
+          set +e
+          pnpm typecheck
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "typecheck=success" >> "$GITHUB_OUTPUT"
+          else
+            echo "typecheck=failure" >> "$GITHUB_OUTPUT"
+            exit "$code"
+          fi
+      - name: Offline suites
+        run: node scripts/ci/run-suites.mjs ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--discover' || '' }}
+
+  gateway:
+    name: gateway
+    needs: changes
+    # Skip only when the classifier positively said these paths are untouched (#675).
+    # A failed classifier leaves the output empty, and empty is not 'false', so the job runs.
+    # A job skipped by `if` still reports the required check name.
+    if: ${{ !cancelled() && needs.changes.outputs.gateway != 'false' }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false # bundle check installs gateway deps itself; do not cache the pnpm store
+      # #1391: the CopilotKit runtime tests import @copilotkit/runtime, so the gateway's own dependencies come first.
+      - name: Gateway dependencies (#1391)
+        working-directory: gateway
+        run: npx --yes pnpm@10.34.5 install --frozen-lockfile --ignore-scripts
+      - name: Gateway proxy, static output and build-skip tests
+        working-directory: gateway
+        run: node --test --test-concurrency=4 test/*.test.js
+      - name: Monitor Worker tests (#319)
+        working-directory: monitor
+        run: node --test test/*.test.js
+      - name: Connector Worker tests (#328)
+        working-directory: connector
+        run: node --test test/*.test.js
+      - name: Content webhook Worker tests (#323)
+        working-directory: content-webhook
+        run: node --test test/*.test.js
+      - name: Report Workflow tests (#332)
+        working-directory: reports
+        run: node --test test/*.test.js
+      - name: D1 migrations apply on wrangler's local D1 (#324)
+        working-directory: gateway
+        run: node scripts/check-d1-migrations.mjs
+      - name: Scheduler cron and alarm tests (#333)
+        run: node --test scheduler/test/*.test.js
+      # Workers Builds installs only gateway/ (#677). Do not pnpm-install the repo root here.
+      - name: Gateway bundle with only gateway dependencies (#677)
+        working-directory: gateway
+        run: node scripts/check-worker-bundle.mjs
+      # Runs after the bundle check, which installs gateway/node_modules that the Worker's aliases point to.
+      - name: MCP on local workerd (#1186)
+        working-directory: gateway
+        run: node scripts/check-mcp-workerd.mjs
+      - name: CopilotKit runtime on local workerd (#1391)
+        working-directory: gateway
+        run: node scripts/check-copilotkit-workerd.mjs

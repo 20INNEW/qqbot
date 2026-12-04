@@ -1,0 +1,65 @@
+# Merged into Langfuse's official docker-compose.yml (same directory, pinned by LANGFUSE_IMAGE_TAG in .env).
+# Only Caddy listens publicly (80/443); every other service stays on the compose network, and langfuse-web
+# also on 127.0.0.1:3000 for checks on the host.
+services:
+  langfuse-web:
+    environment:
+      # Signup stays closed. To add someone: invite them under Organization settings → Members, set
+      # AUTH_DISABLE_SIGNUP=false in .env, `docker compose up -d langfuse-web`, let them sign up with the invited
+      # email, then set it back to true and run the same command.
+      AUTH_DISABLE_SIGNUP: ${AUTH_DISABLE_SIGNUP:-true}
+      # Presigned media URLs go to the public MinIO host (Caddyfile); Langfuse itself still reads MinIO inside.
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: https://media.${LANGFUSE_HOST}
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://minio:9000
+    ports: !override
+      - 127.0.0.1:3000:3000
+  langfuse-worker:
+    ports: !reset []
+  # Langfuse's own LLM gateway; not used.
+  langfuse-ai-gateway:
+    profiles: [disabled]
+  clickhouse:
+    ports: !reset []
+  minio:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  postgres:
+    ports: !reset []
+
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    restart: always
+    depends_on:
+      - langfuse-web
+      - clickhouse
+    environment:
+      OTLP_TOKEN_PRODUCTION: ${OTLP_TOKEN_PRODUCTION}
+      OTLP_TOKEN_STAGING: ${OTLP_TOKEN_STAGING}
+      OTLP_TOKEN_DEV: ${OTLP_TOKEN_DEV}
+      OTLP_TOKEN_EVAL: ${OTLP_TOKEN_EVAL}
+      LANGFUSE_OTEL_AUTH: ${LANGFUSE_OTEL_AUTH}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    volumes:
+      - ./otelcol.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - ./otelcol-queue:/var/lib/otelcol/file_storage
+
+  caddy:
+    image: caddy:2.11.9
+    restart: always
+    depends_on:
+      - langfuse-web
+      - otelcol
+    environment:
+      LANGFUSE_HOST: ${LANGFUSE_HOST}
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

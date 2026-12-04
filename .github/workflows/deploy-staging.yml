@@ -1,0 +1,46 @@
+name: Deploy staging
+
+# Automatically deploys `main` to the self-hosted VPS staging environment (`/opt/qqbot/staging`).
+# Runs on GitHub-hosted ubuntu-24.04 only; must not read CI_RUNS_ON or use the self-hosted pool.
+# SSH connects to a forced-command gate on the VPS that only accepts `deploy staging <sha>`.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+jobs:
+  deploy:
+    name: deploy staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DEPLOY_READY: ${{ secrets.VPS_DEPLOY_KEY != '' && secrets.VPS_HOST != '' && secrets.VPS_HOST_KEY != '' }}
+    steps:
+      - name: Deploy staging VPS
+        env:
+          VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          if [ "${DEPLOY_READY}" != "true" ]; then
+            echo "Skipping staging VPS deploy: VPS_DEPLOY_KEY, VPS_HOST, or VPS_HOST_KEY secret is not set."
+            exit 0
+          fi
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_DEPLOY_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          printf '%s %s\n' "$VPS_HOST" "$VPS_HOST_KEY" > "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+          ssh -i "$HOME/.ssh/deploy_key" \
+              -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -o BatchMode=yes \
+              -o ConnectTimeout=15 \
+              "qqbot-deploy@${VPS_HOST}" "deploy staging ${TARGET_SHA}"

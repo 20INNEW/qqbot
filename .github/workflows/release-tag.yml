@@ -1,0 +1,35 @@
+name: Release tag
+# On each push to production, tag the pushed commit and create the GitHub Release for the one
+# release-notes/v<semver>.md file that push added (#997). No new file: one log line, nothing else.
+# An existing tag is skipped, never moved.
+# This is the only workflow with a write token. It runs on GitHub's ubuntu-24.04 and must not read
+# CI_RUNS_ON or use the self-hosted pool: those runners are shared and CI there stays secretless and
+# contents: read. scripts/ci/release-tag.test.mjs checks this.
+on:
+  push:
+    branches: [production]
+permissions:
+  contents: write
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+jobs:
+  tag:
+    name: release tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the diff needs the commit production was on before this push
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false # no pnpm in this job
+      - name: Tag and create the release
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/release-tag.mjs

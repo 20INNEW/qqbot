@@ -1,0 +1,26 @@
+[Unit]
+Description=qqbot App Service (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=qqbot
+Group=qqbot
+WorkingDirectory=/opt/qqbot/%i
+ExecStart=/usr/local/bin/node --no-warnings=ExperimentalWarning /opt/qqbot/%i/node_modules/tsx/dist/cli.mjs /opt/qqbot/%i/src/server/qqbot-app.ts --env-file /etc/qqbot/%i.env
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+KillSignal=SIGTERM
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=qqbot-app-%i
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/qqbot/%i
+
+[Install]
+WantedBy=multi-user.target

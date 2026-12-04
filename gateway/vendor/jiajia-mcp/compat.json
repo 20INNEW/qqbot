@@ -1,0 +1,4 @@
+{
+  "$comment": "经实现和客户端联调确认过的 MCP 协议版本。和 docs/mcp.md「兼容清单」一致，npm run check:contract 检查。",
+  "protocolVersions": ["2026-07-28", "2025-11-25", "2025-06-18"]
+}

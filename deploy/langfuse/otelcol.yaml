@@ -1,0 +1,63 @@
+# OpenTelemetry Collector between the app and the VPS stores.
+# Traces go to Langfuse; logs are the group message archive (every QQ group message, answered or not) and go to
+# ClickHouse database qqbot_archive, outside Langfuse. Every request is written to the disk queue first and retried
+# without a limit, so data sent while a store restarts or upgrades arrives once it is back. One token per app environment.
+extensions:
+  file_storage:
+    directory: /var/lib/otelcol/file_storage
+  bearertokenauth:
+    tokens:
+      - ${env:OTLP_TOKEN_PRODUCTION}
+      - ${env:OTLP_TOKEN_STAGING}
+      - ${env:OTLP_TOKEN_DEV}
+      - ${env:OTLP_TOKEN_EVAL}
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+        max_request_body_size: 134217728
+        auth:
+          authenticator: bearertokenauth
+
+exporters:
+  otlphttp/langfuse:
+    endpoint: http://langfuse-web:3000/api/public/otel
+    headers:
+      Authorization: Basic ${env:LANGFUSE_OTEL_AUTH}
+      x-langfuse-ingestion-version: "4"
+    timeout: 30s
+    sending_queue:
+      storage: file_storage
+      queue_size: 100000
+    retry_on_failure:
+      max_interval: 5m
+      max_elapsed_time: 0
+
+  # The table is created on first start (create_schema). ttl 0: kept forever.
+  clickhouse/archive:
+    endpoint: tcp://clickhouse:9000?dial_timeout=10s
+    database: qqbot_archive
+    username: clickhouse
+    password: ${env:CLICKHOUSE_PASSWORD}
+    create_schema: true
+    logs_table_name: group_messages
+    ttl: 0
+    timeout: 30s
+    sending_queue:
+      storage: file_storage
+      queue_size: 100000
+    retry_on_failure:
+      max_interval: 5m
+      max_elapsed_time: 0
+
+service:
+  extensions: [file_storage, bearertokenauth]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [otlphttp/langfuse]
+    logs:
+      receivers: [otlp]
+      exporters: [clickhouse/archive]

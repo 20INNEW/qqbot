@@ -1,0 +1,28 @@
+title = "qqbot OSS secret scanning configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Historical migration manifest filename matching generic-api-key rule"
+condition = "AND"
+regexTarget = "line"
+paths = ['''(?:^|/)gateway/lib/migrations\.js$''']
+regexes = ['''0076_mcp_oauth_clients_reuse\.sql''']
+
+[[allowlists]]
+description = "Verified synthetic test fixture tokens (never real credentials)"
+condition = "AND"
+regexTarget = "line"
+paths = [
+  '''(?:^|/)dashboard-ui/test/mock-api-server\.mjs$''',
+  '''(?:^|/)test/(?:cloud-review|cloud-reports|contributor-stats-job|group-ingest|link-digest|web-agent-edge)\.ts$''',
+]
+regexes = [
+  '''synthetic-pseudonym-secret-(?:0123456789|1775)''',
+  '''(?:zzTok9f3c2a7bQqbot|yyRemove8e1d4c6aPpbot)\+/=''',
+  '''\bg(?:3f1a9c2e7b40|9b07d15ac3e2)\b''',
+  '''\btf-key-0123456789\b''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abcDEF123_-xyz''',
+  '''abcd1234efgh5678''',
+]

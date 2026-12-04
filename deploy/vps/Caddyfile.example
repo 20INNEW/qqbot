@@ -1,0 +1,104 @@
+# Parameterized Caddy reverse-proxy template for self-hosted VPS deployment.
+# Copy or mount into your Caddy container / host config with domain env vars set.
+
+{$LANGFUSE_HOST:langfuse.example.com} {
+	handle_path /otlp/* {
+		reverse_proxy 127.0.0.1:4318
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}
+
+media.{$LANGFUSE_HOST:langfuse.example.com} {
+	request_body {
+		max_size 64MB
+	}
+	reverse_proxy 127.0.0.1:9000
+}
+
+(proxy_common) {
+	header_up -CF-Connecting-IP
+	header_up -Cf-Access-Jwt-Assertion
+	header_up -Cf-Access-Authenticated-User-Email
+	header_up X-Real-IP {remote_host}
+	header_up X-Forwarded-Proto {scheme}
+}
+
+{$SITE_HOST:example.com} {
+	encode gzip zstd
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy 127.0.0.1:4100 {
+		import proxy_common
+		flush_interval -1
+	}
+}
+
+{$STAGING_HOST:staging.example.com} {
+	encode gzip zstd
+	request_body {
+		max_size 25MB
+	}
+
+	@public_staging {
+		path /mcp /oauth/* /.well-known/* /api/version
+	}
+	handle @public_staging {
+		reverse_proxy 127.0.0.1:4200 {
+			import proxy_common
+			flush_interval -1
+		}
+	}
+
+	# Generate hash with `caddy hash-password`
+	handle {
+		basic_auth {
+			{$STAGING_BASIC_AUTH_USER:admin} {$STAGING_BASIC_AUTH_HASH}
+		}
+		reverse_proxy 127.0.0.1:4200 {
+			import proxy_common
+			flush_interval -1
+		}
+	}
+}
+
+{$RELAY_HOST:relay.example.com} {
+	request_body {
+		max_size 55MB
+	}
+	reverse_proxy 127.0.0.1:4101 {
+		import proxy_common
+	}
+}
+
+{$RELAY_STAGING_HOST:relay-staging.example.com} {
+	request_body {
+		max_size 55MB
+	}
+	reverse_proxy 127.0.0.1:4201 {
+		import proxy_common
+	}
+}
+
+{$HOOKS_HOST:hooks.example.com} {
+	request_body {
+		max_size 5MB
+	}
+	reverse_proxy 127.0.0.1:4100 {
+		import proxy_common
+	}
+}
+
+{$ARCH_HOST:arch.example.com} {
+	encode gzip zstd
+	root * /srv/qqbot/static/arch
+	file_server
+}
+
+{$SHARE_HOST:share.example.com} {
+	encode gzip zstd
+	root * /srv/qqbot/static/share
+	file_server
+}

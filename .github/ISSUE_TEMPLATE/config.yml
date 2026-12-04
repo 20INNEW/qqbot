@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全问题（请勿公开提 Issue）
+    url: https://github.com/Joye-Co/qqbot/security/advisories/new
+    about: 可能泄露凭据、越权或被远程利用的问题，请通过 GitHub Security Advisories 私密报告。

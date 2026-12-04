@@ -1,0 +1,118 @@
+name: Dashboard UI
+# Pull requests do not get a deployed preview with an API, so the UI build is checked here.
+# Path-filtered and therefore not a required check: a skipped run must not block unrelated PRs.
+on:
+  pull_request:
+    paths:
+      - 'dashboard-ui/**'
+      - 'config.example.json'
+      - 'connector/wrangler.example.jsonc'
+      - 'content-webhook/wrangler.example.jsonc'
+      - 'gateway/lib/**'
+      - 'gateway/worker/admin-models-route.js'
+      - 'gateway/worker/copilot-runtime.js'
+      - 'gateway/worker/mcp-quota.js'
+      - 'gateway/worker/sitemap.js'
+      - 'gateway/wrangler.example.jsonc'
+      - 'group-agent/wrangler.example.jsonc'
+      - 'monitor/wrangler.example.jsonc'
+      - 'release-notes/**'
+      - 'reports/wrangler.example.jsonc'
+      - 'scheduler/wrangler.example.jsonc'
+      - 'scripts/ci/release-tag.mjs'
+      - 'scripts/crawl-check.mjs'
+      - 'src/knowledge-gap/channels.ts'
+      - 'src/redaction.ts'
+      - 'src/sessions/daily-stats-read.ts'
+      - 'src/site-knowledge.ts'
+      - 'src/web-agent/card-tools.ts'
+      - 'src/web-agent/site-links.ts'
+      - 'test/fixtures/admin-metrics-real.json'
+      - '.github/workflows/dashboard.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'dashboard-ui/**'
+      - 'config.example.json'
+      - 'connector/wrangler.example.jsonc'
+      - 'content-webhook/wrangler.example.jsonc'
+      - 'gateway/lib/**'
+      - 'gateway/worker/admin-models-route.js'
+      - 'gateway/worker/copilot-runtime.js'
+      - 'gateway/worker/mcp-quota.js'
+      - 'gateway/worker/sitemap.js'
+      - 'gateway/wrangler.example.jsonc'
+      - 'group-agent/wrangler.example.jsonc'
+      - 'monitor/wrangler.example.jsonc'
+      - 'release-notes/**'
+      - 'reports/wrangler.example.jsonc'
+      - 'scheduler/wrangler.example.jsonc'
+      - 'scripts/ci/release-tag.mjs'
+      - 'scripts/crawl-check.mjs'
+      - 'src/knowledge-gap/channels.ts'
+      - 'src/redaction.ts'
+      - 'src/sessions/daily-stats-read.ts'
+      - 'src/site-knowledge.ts'
+      - 'src/web-agent/card-tools.ts'
+      - 'src/web-agent/site-links.ts'
+      - 'test/fixtures/admin-metrics-real.json'
+      - '.github/workflows/dashboard.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '30 20 * * 1' # weekly headless Chrome pixel-layout suite (#1721)
+permissions:
+  contents: read
+concurrency:
+  group: dashboard-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: dashboard-ui
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      # Same per-job pnpm dest as CI. ubuntu keeps the action default (no dest input).
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        if: runner.environment != 'self-hosted'
+        with:
+          version: '10.34.5'
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        if: runner.environment == 'self-hosted'
+        with:
+          version: '10.34.5'
+          dest: ${{ runner.temp }}/setup-pnpm
+      # GitHub-hosted keeps cache: pnpm. Self-hosted must not upload the pnpm store:
+      # this pin also saves it when package-manager-cache stays at its default.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: runner.environment != 'self-hosted'
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: dashboard-ui/pnpm-lock.yaml
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: runner.environment == 'self-hosted'
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # Default store follows PNPM_HOME (the per-job temp dest) and is deleted with the job.
+      # Self-hosted jobs keep it in the runner user's home (#669).
+      - name: Persistent pnpm store
+        if: runner.environment == 'self-hosted'
+        run: bash scripts/ci/persistent-pnpm-store.sh
+      - run: pnpm --dir dashboard-ui install --frozen-lockfile
+      # Build once up front so bundle-contract tests reuse dashboard-ui/build instead of rebuilding 11x (#1721).
+      - run: pnpm --dir dashboard-ui build
+      - name: Unit, SSR and bundle contract tests
+        env:
+          QQBOT_REUSE_DASHBOARD_BUILD: '1'
+        run: pnpm --dir dashboard-ui test
+      # Pixel-layout tests launch headless Chrome and run weekly or on manual dispatch (#1721).
+      - name: Chrome for the layout tests
+        if: runner.os == 'Linux' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: command -v google-chrome >/dev/null || command -v google-chrome-stable >/dev/null || command -v chromium >/dev/null || (sudo apt-get update && sudo apt-get install -y wget ca-certificates && wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && sudo apt-get install -y /tmp/chrome.deb)
+      - name: Headless Chrome layout tests
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: pnpm --dir dashboard-ui test:layout

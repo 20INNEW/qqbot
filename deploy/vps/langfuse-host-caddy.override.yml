@@ -1,0 +1,23 @@
+# Override for deploy/langfuse/docker-compose.override.yml when migrating Caddy to network_mode: host
+# Keep `caddy_data` and `caddy_config` volumes unchanged to preserve TLS certificates.
+services:
+  otelcol:
+    ports:
+      - "127.0.0.1:4318:4318"
+
+  minio:
+    ports:
+      - "127.0.0.1:9000:9000"
+
+  caddy:
+    network_mode: host
+    ports: !reset []
+    volumes:
+      - ${QQBOT_CADDYFILE:-/etc/qqbot/Caddyfile}:/etc/caddy/Caddyfile:ro
+      - /srv/qqbot/static:/srv/qqbot/static:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-langfuse.example.com}
+      STAGING_BASIC_AUTH_USER: ${STAGING_BASIC_AUTH_USER:-admin}
+      STAGING_BASIC_AUTH_HASH: ${STAGING_BASIC_AUTH_HASH}

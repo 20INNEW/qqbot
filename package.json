@@ -1,0 +1,54 @@
+{
+  "name": "qqbot",
+  "version": "0.1.0",
+  "description": "Turn QQ group discussions into a searchable community knowledge base and MCP server (self-hosted Node.js + SQLite).",
+  "license": "MIT",
+  "homepage": "https://jiajia.fun",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Joye-Co/qqbot.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Joye-Co/qqbot/issues"
+  },
+  "keywords": [
+    "qqbot",
+    "ai-agent",
+    "knowledge-base",
+    "mcp",
+    "onebot",
+    "napcat",
+    "self-hosted",
+    "sqlite"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "test": "node scripts/ci/run-suites.mjs",
+    "ci:suites": "node scripts/ci/run-suites.mjs",
+    "ci:hygiene": "node scripts/ci/check-hygiene.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:release-announcement": "node scripts/ci/run-suites.mjs test/release-announcement.ts",
+    "test:scheduler": "node --test scheduler/test/*.test.js",
+    "site-knowledge": "tsx scripts/site-knowledge.ts",
+    "release": "tsx scripts/release.ts",
+    "analytics:summary": "tsx scripts/analytics-weekly.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.0.4",
+    "@earendil-works/pi-ai": "1.0.4",
+    "pdfjs-dist": "6.3.289",
+    "typebox": "^1.0.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "ajv": "8.20.0",
+    "tsx": "^4",
+    "typescript": "~6.0.3"
+  }
+}

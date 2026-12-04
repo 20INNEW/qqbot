@@ -1,0 +1,22 @@
+{
+  "groups": [
+    100000001
+  ],
+  "cloudGroups": [
+    100000001
+  ],
+  "rateLimit": {
+    "perUserPerMin": 5,
+    "globalPerHour": 30,
+    "maxQuestionLen": 500
+  },
+  "admins": [
+    200000001
+  ],
+  "groupPolicies": {
+    "100000001": {
+      "entertainmentModel": "ds41",
+      "reportEssence": true
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "topics": [
+    {
+      "id": "agent-engineering",
+      "name": "Agent 工程",
+      "intro": "从概念到设计、上下文与记忆，最后是评测。",
+      "steps": [
+        "设计"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "id": "split-agents",
+      "type": "method",
+      "topicId": "agent-engineering",
+      "step": 0,
+      "featured": true,
+      "mayExpire": false,
+      "title": "什么时候该把一个 agent 拆成多个",
+      "conclusion": "先别拆：只有上下文会被挤满、任务能真正并行、或需要不同权限时才值得拆。",
+      "points": [
+        "单 agent 先把工具和提示词理顺"
+      ],
+      "sourceIds": [
+        "5c0000000000000000000001"
+      ],
+      "asOf": "2026-10-01",
+      "createdAt": "2026-09-14T03:12:00Z",
+      "updatedAt": "2026-10-01T06:40:00Z"
+    }
+  ],
+  "conversations": [
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000001",
+      "t": "2026-09-14T03:12:00Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000001",
+        "t": "2026-09-14T03:12:00Z",
+        "role": "user",
+        "speaker": "小鹿",
+        "text": "什么时候该把一个 agent 拆成多个？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000001a",
+        "t": "2026-09-14T03:12:00Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "先别急着拆。"
+      }
+    }
+  ],
+  "interviews": [
+    {
+      "title": "合成面经",
+      "company": "示例公司",
+      "role": "前端",
+      "round": "一面",
+      "date": "2026-09",
+      "questions": [
+        "讲一个你做过的 agent 项目"
+      ],
+      "reverseQuestions": [],
+      "experience": []
+    }
+  ],
+  "stats": {
+    "total": 1,
+    "newThisWeek": 1,
+    "updatedThisWeek": 1,
+    "hotTopics": [
+      {
+        "id": "agent-engineering",
+        "name": "Agent 工程",
+        "count": 1
+      }
+    ]
+  },
+  "reports": [
+    {
+      "kind": "weekly",
+      "daysAgo": 1,
+      "span": 6,
+      "content": "本周只有一条讨论。",
+      "digest": {
+        "version": 1,
+        "overview": "本周只有一条讨论。",
+        "items": [
+          {
+            "sourceId": "5c0000000000000000000001",
+            "title": "什么时候该把一个 agent 拆成多个",
+            "reason": "唯一一条",
+            "discussionUrl": "",
+            "originalUrls": []
+          }
+        ]
+      }
+    }
+  ]
+}

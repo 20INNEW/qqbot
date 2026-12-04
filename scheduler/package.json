@@ -1,0 +1,10 @@
+{
+  "name": "qqbot-scheduler",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Staging-only Cloudflare Worker for cron tasks and one scheduler Durable Object alarm. No production bindings and no user data.",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

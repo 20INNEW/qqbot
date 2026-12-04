@@ -1,0 +1,77 @@
+name: Release deploy
+
+# On each push to production (or manual dispatch), deploys the self-hosted VPS production
+# environment (`/opt/qqbot/prod`) over a forced-command SSH gate and runs Option A release
+# announcements (#1741). Cloudflare Workers deployment is retired.
+# Runs on GitHub-hosted ubuntu-24.04 only; must not read CI_RUNS_ON or use the self-hosted pool.
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-deploy
+  cancel-in-progress: false
+env:
+  NODE_VERSION: '24'
+  PNPM_VERSION: '10.34.5'
+jobs:
+  deploy:
+    name: release deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # GitHub does not expose the `secrets` context inside `if:`, so the two
+    # readiness flags are computed here (where secrets *are* allowed) and the
+    # step conditions read them back from `env`.
+    env:
+      DEPLOY_READY: ${{ secrets.VPS_DEPLOY_KEY != '' && secrets.VPS_HOST != '' && secrets.VPS_HOST_KEY != '' }}
+      ANNOUNCE_READY: ${{ secrets.RELEASE_ANNOUNCE_KEY != '' }}
+    steps:
+      - name: Deploy production VPS
+        env:
+          VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          if [ "${DEPLOY_READY}" != "true" ]; then
+            echo "Skipping production VPS deploy: VPS_DEPLOY_KEY, VPS_HOST, or VPS_HOST_KEY secret is not set."
+            exit 0
+          fi
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_DEPLOY_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          printf '%s %s\n' "$VPS_HOST" "$VPS_HOST_KEY" > "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+          ssh -i "$HOME/.ssh/deploy_key" \
+              -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -o BatchMode=yes \
+              -o ConnectTimeout=15 \
+              "qqbot-deploy@${VPS_HOST}" "deploy prod ${TARGET_SHA}"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        if: env.ANNOUNCE_READY == 'true'
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        if: env.ANNOUNCE_READY == 'true'
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: env.ANNOUNCE_READY == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install dependencies
+        if: env.ANNOUNCE_READY == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Option A release announcement
+        if: env.ANNOUNCE_READY == 'true'
+        env:
+          RELEASE_ANNOUNCE_KEY: ${{ secrets.RELEASE_ANNOUNCE_KEY }}
+          RELEASE_ANNOUNCE_GROUP: ${{ secrets.RELEASE_ANNOUNCE_GROUP || vars.RELEASE_ANNOUNCE_GROUP }}
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+        run: pnpm exec tsx scripts/release-announce.ts --commit "${{ github.sha }}"

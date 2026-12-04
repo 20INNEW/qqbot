@@ -1,0 +1,31 @@
+[Unit]
+Description=qqbot Isolated HTML-to-PNG Sandbox Broker
+After=network.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+Group=qqbot
+RuntimeDirectory=qqbot-sandbox
+RuntimeDirectoryMode=0750
+WorkingDirectory=/opt/qqbot/prod
+Environment=SANDBOX_SOCKET=/run/qqbot-sandbox/sandbox.sock
+Environment=SANDBOX_RUNTIME=runsc
+Environment=SANDBOX_IMAGE=qqbot-card-renderer:1
+Environment=SANDBOX_MAX_CONCURRENT=3
+Environment=SANDBOX_TIMEOUT_MS=15000
+ExecStart=/usr/local/bin/node --no-warnings=ExperimentalWarning /opt/qqbot/prod/node_modules/tsx/dist/cli.mjs /opt/qqbot/prod/src/server/sandbox-broker.ts
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+KillSignal=SIGTERM
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=qqbot-sandboxd
+ProtectHome=true
+PrivateTmp=true
+InaccessiblePaths=/etc/qqbot /srv/qqbot
+
+[Install]
+WantedBy=multi-user.target

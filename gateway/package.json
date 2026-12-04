@@ -1,0 +1,19 @@
+{
+  "name": "qqbot-dashboard-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "description": "Cloudflare Worker gateway: static dashboard UI and an authenticated /api proxy to the Cloudflare Tunnel origin. No data, no secrets in repo.",
+  "dependencies": {
+    "@ag-ui/client": "1.0.2",
+    "@copilotkit/runtime": "1.83.0",
+    "@earendil-works/pi-agent-core": "1.0.4",
+    "@earendil-works/pi-ai": "1.0.4",
+    "rxjs": "7.8.1"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=4 test/*.test.js",
+    "build": "node scripts/build.mjs"
+  }
+}

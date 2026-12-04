@@ -1,0 +1,370 @@
+{
+  "topics": [
+    {
+      "id": "llm-inference-quantization-serving-stack",
+      "name": "大模型推理、量化与部署：vLLM、SGLang、TensorRT-LLM、llama.cpp、Ollama 和各家云厂商的推理服务到底怎么选、怎么调、怎么省钱",
+      "intro": "从“推理和训练到底差在哪”讲起，到量化（GPTQ、AWQ、GGUF、FP8、INT4）各自的精度和速度取舍，再到把模型包成服务：批处理、KV Cache、投机解码、多卡并行和冷启动。最后是成本：自建 GPU、按量付费的推理服务和各家 API 的价格怎么比。群里每隔几周就会有人问一次“我有一张 4090 能跑什么”，这里把每次的答案和后来被纠正的地方都放在一起，先读概念，再按自己的硬件和流量挑部署方式；价格和版本变化快，读的时候留意每条的截至日期。从“推理和训练到底差在哪”讲起，到量化（GPTQ、AWQ、GGUF、FP8、INT4）各自的精度和速度取舍，再到把模型包成服务：批处理、KV Cache、投机解码、多卡并行和冷启动。最后是成本：自建 GPU、按量付费的推理服务和各家 API 的价格怎么比。群里每隔几周就会有人问一次“我有一张 4090 能跑什么”，这里把每次的答案和后来被纠正的地方都放在一起，先读概念，再按自己的硬件和流量挑部署方式；价格和版本变化快，读的时候留意每条的截至日期。",
+      "steps": [
+        "先搞清推理和训练的区别",
+        "量化：GPTQ、AWQ、GGUF、FP8 和 INT4 各自适合什么场景、掉多少精度",
+        "部署与服务化",
+        "成本",
+        "监控与排障"
+      ]
+    },
+    {
+      "id": "rag",
+      "name": "RAG",
+      "intro": "",
+      "steps": []
+    },
+    {
+      "id": "career",
+      "name": "求职与学习",
+      "intro": "岗位方向、面试准备和学习路线。",
+      "steps": []
+    }
+  ],
+  "entries": [
+    {
+      "id": "monorepo-lockfile-agents",
+      "type": "comparison",
+      "topicId": "llm-inference-quantization-serving-stack",
+      "step": 2,
+      "featured": true,
+      "mayExpire": true,
+      "title": "Claude Code、Cursor、Codex 和 Gemini CLI 同时改一个 monorepo 的 pnpm-lock.yaml，谁会先改坏，怎么拦",
+      "conclusion": "都会弄坏，区别只在多快。五个工具都会在装依赖时顺手重写 pnpm-lock.yaml；两个 agent 并行跑时最常见的是一个删掉另一个刚加的条目。最稳的做法是不让 agent 碰 lockfile：在 CI 里跑 pnpm install --frozen-lockfile，任何 lockfile 变动都要求单独的 PR；本地用 git worktree 给每个 agent 一份工作区，合并前再统一 install 一次。不要指望在提示词里写“别改 lockfile”，群里试过的五个工具都有至少一次没听。版本更新很快，这条结论截至去年十一月，之后有人说 Cursor 改进了，但还没有复现。",
+      "points": [
+        "五个工具都会在 install 时重写 pnpm-lock.yaml",
+        "并行时最常见：一个删掉另一个刚加的条目",
+        "CI 里用 pnpm install --frozen-lockfile 拦住意外变动",
+        "每个 agent 一个 git worktree，合并前统一 install",
+        "提示词里写“别改 lockfile”不可靠，五个工具都有没听的时候",
+        "复现记录：https://github.com/pnpm/pnpm/issues/7362#issuecomment-1888888888888 里有一样的现象",
+        "pnpm-workspace.yaml 里 onlyBuiltDependencies 和 packageExtensions 要一起改",
+        "Renovate 的 lockfile 维护 PR 和 agent 的 PR 不要同时合",
+        "有人用 pre-commit 钩子拒绝含 lockfile 的提交，误伤较多",
+        "Cursor 后来的版本据说改进了，还没人复现",
+        "换 npm 或 yarn 不解决问题",
+        "最后检查：git diff --stat 里不该出现 pnpm-lock.yaml"
+      ],
+      "sourceIds": [
+        "5c0000000000000000000001"
+      ],
+      "asOf": "2025-11-20",
+      "createdAt": "2025-11-18T03:12:00Z",
+      "updatedAt": "2026-11-01T06:40:00Z"
+    },
+    {
+      "id": "mcp-windows-path",
+      "type": "concept",
+      "topicId": "llm-inference-quantization-serving-stack",
+      "step": 0,
+      "featured": false,
+      "mayExpire": false,
+      "title": "为什么 C:\\Users\\Administrator\\AppData\\Roaming\\Claude\\claude_desktop_config.json 不生效",
+      "conclusion": "路径里的反斜杠要转义，或者干脆用正斜杠；配置改完要整个退出 Claude Desktop 再开。详见 https://modelcontextprotocol.io/docs/develop/connect-local-servers#troubleshooting-windows-paths-and-permissions",
+      "points": [
+        "JSON 里的反斜杠要写成两个",
+        "改完配置要完全退出再打开"
+      ],
+      "sourceIds": [
+        "5c0000000000000000000002",
+        "5c0000000000000000000003"
+      ],
+      "asOf": "2026-10-28",
+      "createdAt": "2026-10-27T03:12:00Z",
+      "updatedAt": "2026-10-28T06:40:00Z"
+    },
+    {
+      "id": "rag-or-not",
+      "type": "link",
+      "topicId": "rag",
+      "featured": false,
+      "mayExpire": false,
+      "title": "RAG？",
+      "conclusion": "看场景。",
+      "points": [
+        "先试试把文档直接塞进上下文"
+      ],
+      "sourceIds": [
+        "5c0000000000000000000004"
+      ],
+      "asOf": "2026-10-30",
+      "createdAt": "2026-10-30T03:12:00Z",
+      "updatedAt": "2026-10-30T06:40:00Z"
+    },
+    {
+      "id": "system-tag-prompt",
+      "type": "method",
+      "featured": true,
+      "mayExpire": true,
+      "title": "提示词里写 <system> 标签和 **加粗** 有没有用",
+      "conclusion": "**基本没用**。模型不会把你手写的 `<system>` 当成系统提示，加粗也不会让规则更“硬”；把规则写成具体的检查条件 & 放在离任务最近的地方更有效。",
+      "points": [
+        "手写 <system> 标签不会变成系统提示",
+        "规则写成可以检查的条件"
+      ],
+      "sourceIds": [],
+      "asOf": "2026-10-31",
+      "createdAt": "2026-10-31T03:12:00Z",
+      "updatedAt": "2026-10-31T06:40:00Z"
+    },
+    {
+      "id": "single-vs-multi-agent-debate",
+      "type": "discussion",
+      "topicId": "llm-inference-quantization-serving-stack",
+      "step": 2,
+      "featured": false,
+      "mayExpire": false,
+      "title": "生产环境里到底该用一个大 agent 加一堆工具，还是拆成多个专职 agent 再加一个调度者？群里吵了三天的结论",
+      "conclusion": "先单 agent，等上下文真的挤满或者需要不同权限时再拆；拆了以后交接格式比调度算法重要。",
+      "points": [
+        "先单 agent",
+        "拆了以后先定交接格式"
+      ],
+      "discussion": {
+        "sides": [
+          {
+            "label": "坚持单 agent：一个模型加好的工具和提示词，就能覆盖绝大多数生产场景",
+            "reasons": [
+              "多 agent 的 token 成本是单 agent 的三到五倍，交接时还会丢信息，出了问题也很难定位是哪一个 agent 的锅"
+            ]
+          },
+          {
+            "label": "一开始就拆",
+            "reasons": [
+              "权限隔离：只读调研和能改代码的必须分开，见 https://docs.anthropic.com/en/docs/claude-code/sub-agents#configuration-fields-and-tool-permissions"
+            ]
+          },
+          {
+            "label": "看任务能不能真正并行",
+            "reasons": [
+              "能并行才拆"
+            ]
+          },
+          {
+            "label": "用工作流引擎代替调度 agent",
+            "reasons": [
+              "调度本身不需要模型"
+            ]
+          },
+          {
+            "label": "无所谓",
+            "reasons": [
+              "评测做好了怎么拆都行"
+            ]
+          }
+        ],
+        "consensus": "先单 agent；上下文挤满、真正并行或需要不同权限时再拆，拆了以后先定交接格式（结论 + 证据位置），再谈调度。"
+      },
+      "sourceIds": [
+        "5c0000000000000000000001",
+        "5c0000000000000000000002",
+        "5c0000000000000000000003",
+        "5c0000000000000000000004"
+      ],
+      "asOf": "2026-10-25",
+      "createdAt": "2026-10-25T03:12:00Z",
+      "updatedAt": "2026-10-25T06:40:00Z"
+    },
+    {
+      "id": "ai-infra-role",
+      "type": "career",
+      "topicId": "career",
+      "featured": false,
+      "mayExpire": false,
+      "title": "AI infra 是什么，项目怎么准备",
+      "conclusion": "换一个完全不同的任务还成立的是 infra；先定方向，再做一个小模型推理服务并给出优化前后的数据。",
+      "points": [
+        "先定方向",
+        "做一个推理服务，给出前后对比"
+      ],
+      "sourceIds": [
+        "5c0000000000000000000004"
+      ],
+      "asOf": "2026-09-24",
+      "createdAt": "2026-09-24T03:12:00Z",
+      "updatedAt": "2026-09-24T06:40:00Z"
+    }
+  ],
+  "conversations": [
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000001",
+      "t": "2025-11-18T03:12:00Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000001",
+        "t": "2025-11-18T03:12:00Z",
+        "role": "user",
+        "speaker": "🦊狐狸不吃葡萄🍇（在找 AI infra 的工作，求内推）",
+        "text": "多个 coding agent 一起改 pnpm monorepo，lockfile 老被改坏怎么办？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000001a",
+        "t": "2025-11-18T03:12:00Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "都会改坏，别让 agent 碰 lockfile：CI 里 pnpm install --frozen-lockfile，每个 agent 一个 worktree。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000002",
+      "t": "2026-10-27T03:12:00Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000002",
+        "t": "2026-10-27T03:12:00Z",
+        "role": "user",
+        "speaker": "J",
+        "text": "Windows 上 MCP 读不到文件"
+      },
+      "answer": {
+        "id": "5c0000000000000000000002a",
+        "t": "2026-10-27T03:12:00Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "反斜杠要转义，改完完全退出再开。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000003",
+      "t": "2026-10-27T05:12:00Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000003",
+        "t": "2026-10-27T05:12:00Z",
+        "role": "user",
+        "speaker": "bartholomew.fitzgerald.northwind.industries",
+        "text": "C:\\Users\\Administrator\\AppData\\Roaming\\Claude\\claude_desktop_config.json 这个路径对吗"
+      },
+      "answer": {
+        "id": "5c0000000000000000000003a",
+        "t": "2026-10-27T05:12:00Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "对，但 JSON 里要写成双反斜杠。"
+      }
+    },
+    {
+      "kind": "qa",
+      "id": "5c0000000000000000000004",
+      "t": "2026-10-30T03:12:00Z",
+      "linkedBy": "recorded",
+      "question": {
+        "id": "5c0000000000000000000004",
+        "t": "2026-10-30T03:12:00Z",
+        "role": "user",
+        "speaker": "群友",
+        "text": "RAG？"
+      },
+      "answer": {
+        "id": "5c0000000000000000000004a",
+        "t": "2026-10-30T03:12:00Z",
+        "role": "bot",
+        "speaker": "夹夹",
+        "text": "看场景。"
+      }
+    }
+  ],
+  "interviews": [
+    {
+      "title": "",
+      "company": "某大厂大模型团队（Seed / 豆包 / 火山方舟三个组交叉面）",
+      "role": "大模型应用开发工程师（Agent 方向，北京 / 上海 / 杭州均可，可远程）",
+      "round": "三面（交叉面）",
+      "date": "2026-10",
+      "questions": [
+        "从零设计一个支持长期记忆、多工具调用、可中断恢复，并且在 1000 并发下 P99 延迟小于 2 秒的客服 agent，讲整体架构",
+        "https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/pregel/__init__.py 这段你读过吗"
+      ],
+      "reverseQuestions": [],
+      "experience": []
+    },
+    {
+      "title": "某外企 AI Infra 岗一共七轮：两轮算法、两轮系统设计、一轮 behavioral、一轮 hiring manager，最后挂在 bar raiser",
+      "company": "N",
+      "role": "AI Infra",
+      "round": "终面",
+      "date": "2025-12",
+      "questions": [
+        "KV Cache 为什么能省算力"
+      ],
+      "reverseQuestions": [],
+      "experience": []
+    },
+    {
+      "title": "只记得流程了",
+      "company": "示例创业公司",
+      "role": "实习",
+      "round": "一面",
+      "date": "2026-09",
+      "questions": [
+        "讲讲最近做的项目"
+      ],
+      "reverseQuestions": [],
+      "experience": []
+    }
+  ],
+  "stats": {
+    "total": 12846,
+    "newThisWeek": 0,
+    "updatedThisWeek": 1,
+    "hotTopics": [
+      {
+        "id": "llm-inference-quantization-serving-stack",
+        "name": "大模型推理、量化与部署：vLLM、SGLang、TensorRT-LLM、llama.cpp、Ollama 和各家云厂商的推理服务到底怎么选、怎么调、怎么省钱",
+        "count": 9
+      },
+      {
+        "id": "rag",
+        "name": "RAG",
+        "count": 1
+      },
+      {
+        "id": "career",
+        "name": "求职与学习",
+        "count": 1
+      }
+    ]
+  },
+  "reports": [
+    {
+      "kind": "weekly",
+      "daysAgo": 1,
+      "span": 6,
+      "content": "本周群里集中讨论了多个 coding agent 同时改 monorepo 的问题。本周群里集中讨论了多个 coding agent 同时改 monorepo 的问题。本周群里集中讨论了多个 coding agent 同时改 monorepo 的问题。本周群里集中讨论了多个 coding agent 同时改 monorepo 的问题。本周群里集中讨论了多个 coding agent 同时改 monorepo 的问题。本周群里集中讨论了多个 coding agent 同时改 monorepo 的问题。",
+      "digest": {
+        "version": 1,
+        "overview": "这周最热的是多个 coding agent 同时改一个 pnpm monorepo 时 lockfile 被反复改坏的问题，群友把 Claude Code、Cursor、Codex CLI、Gemini CLI 和 Kiro 都试了一遍，结论是都会改坏；另外 Windows 上 MCP 读不到文件的问题又出现了三次。这周最热的是多个 coding agent 同时改一个 pnpm monorepo 时 lockfile 被反复改坏的问题，群友把 Claude Code、Cursor、Codex CLI、Gemini CLI 和 Kiro 都试了一遍，结论是都会改坏；另外 Windows 上 MCP 读不到文件的问题又出现了三次。",
+        "items": [
+          {
+            "sourceId": "5c0000000000000000000001",
+            "title": "Claude Code、Cursor、Codex CLI、Gemini CLI 和 Kiro 在同一个 pnpm monorepo 里同时改 lockfile，谁会先把它弄坏，以及 CI 里怎么拦住",
+            "reason": "讨论最多",
+            "discussionUrl": "",
+            "originalUrls": []
+          },
+          {
+            "sourceId": "5c0000000000000000000002",
+            "title": "C:\\Users\\Administrator\\AppData\\Roaming\\Claude\\claude_desktop_config.json",
+            "reason": "反复出现",
+            "discussionUrl": "",
+            "originalUrls": []
+          },
+          {
+            "sourceId": "5c0000000000000000000004",
+            "title": "RAG？",
+            "reason": "最短",
+            "discussionUrl": "",
+            "originalUrls": []
+          }
+        ]
+      }
+    }
+  ]
+}

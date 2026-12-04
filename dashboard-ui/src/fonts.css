@@ -1,0 +1,18 @@
+/* Self-hosted fonts only (#222): the site CSP is font-src self and Google Fonts is unreachable in
+ * mainland China. Loaded after first paint from main.tsx: the ~300 unicode-range faces would
+ * otherwise make the render-blocking stylesheet several times larger. Text shows in the system
+ * fallback first and swaps (font-display: swap). */
+@import "@fontsource-variable/noto-sans-sc";
+@import "@fontsource/zcool-kuaile";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+/* Latin letters and digits in headings: 站酷快乐's own Latin glyphs look off next to Chinese.
+ * Only the Latin face is declared (the package's CSS would also emit Cyrillic, Vietnamese …). */
+@font-face {
+  font-family: 'Nunito Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}

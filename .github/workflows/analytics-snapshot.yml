@@ -1,0 +1,60 @@
+name: Analytics snapshot
+
+# #1661. After Melbourne midnight, write yesterday's completed day into analytics_snapshots.
+# On a Melbourne Monday also write the previous week. The job is skipped until the repository
+# variable ANALYTICS_SNAPSHOT_ENABLED is 1. Umami credentials stay in repository secrets, not
+# in the Worker.
+# GitHub-hosted ubuntu only. The self-hosted pool stays secretless.
+
+on:
+  schedule:
+    - cron: '20 14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: analytics-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    name: snapshot
+    if: ${{ vars.ANALYTICS_SNAPSHOT_ENABLED == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: qqbot-database
+            wrangler_env: ''
+          - database: qqbot-database-staging
+            wrangler_env: staging
+    env:
+      ANALYTICS_SNAPSHOT_DATABASE: ${{ matrix.database }}
+      ANALYTICS_SNAPSHOT_ENV: ${{ matrix.wrangler_env }}
+      UMAMI_URL: ${{ secrets.UMAMI_URL }}
+      UMAMI_USERNAME: ${{ secrets.UMAMI_USERNAME }}
+      UMAMI_PASSWORD: ${{ secrets.UMAMI_PASSWORD }}
+      UMAMI_WEBSITE_ID: ${{ secrets.UMAMI_WEBSITE_ID }}
+      ANALYTICS_EXCLUDE_ACCOUNTS: ${{ secrets.ANALYTICS_EXCLUDE_ACCOUNTS }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        with:
+          version: '10.34.5'
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Completed Melbourne day
+        run: pnpm exec tsx scripts/analytics-weekly.ts day --snapshot
+      - name: Previous week on Melbourne Monday
+        run: pnpm exec tsx scripts/analytics-weekly.ts week --snapshot --if-due
