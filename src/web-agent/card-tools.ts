@@ -116,7 +116,8 @@ export interface CardSession {
 }
 
 const TOPIC_LINK = /\/topics?(?:\/|[?&](?:[a-z_]*=[^&\s]*&)*(?:topic|folder|filter)=)([A-Za-z0-9_-]{1,64})/g;
-const QA_LINK = /\/qa\/([^\s)\]}>"'`《》【】），。！？、；：#?]+)/g;
+const QA_LINK = /\/qa\/([^\s)\]}>"'`*《》【】「」『』“”‘’），。！？、；：#?]+)/g;
+const TRAILING_QA_PUNCT = /[.,;:!?~…]+$/;
 
 /**
  * One session per turn: it owns the five-call cap, the dedupe and the buffer of card events.
@@ -175,10 +176,13 @@ export function createCardSession(checks: CardChecks, emit: (call: CardCall) => 
     allowAnswers(ids) { for (const id of ids) if (typeof id === 'string') answers.add(id); },
     scanAnswers(text) {
       for (const m of text.matchAll(QA_LINK)) {
-        const key = qaCardKey(m[0]);
+        const token = m[1]?.replace(TRAILING_QA_PUNCT, '') ?? '';
+        if (!token) continue;
+        const key = qaCardKey(`/qa/${token}`)
+          ?? (/_+$/.test(token) ? qaCardKey(`/qa/${token.replace(/_+$/, '').replace(TRAILING_QA_PUNCT, '')}`) : undefined);
         if (key?.kind === 'id') answers.add(key.id);
         else if (key?.kind === 'prefix') answerPrefixes.add(key.prefix);
-        else if (m[1] && PUBLIC_CARD_ID.test(m[1])) answers.add(m[1]);
+        else if (PUBLIC_CARD_ID.test(token)) answers.add(token);
       }
     },
     allowTopics(ids) { for (const id of ids) if (typeof id === 'string') topics.add(id); },

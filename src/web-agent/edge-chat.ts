@@ -39,6 +39,8 @@ export type EdgeResult =
 
 export interface QqMemory {
   recent(qqId: number): Promise<string>;
+  /** Same window as `recent()`, split so card allowlisting scans only assistant answers (#35). */
+  recentWithAnswers?(qqId: number): Promise<{ text: string; answers: string }>;
   /** Thread list only. Chat does not need it; a missing method is an empty QQ thread. */
   latest?(qqId: number): Promise<{ id: string; t: string; question: string; answer: string }[]>;
   add(qqId: number, turn: { id: string; time: string; question: string; answer: string }): Promise<void>;
@@ -171,10 +173,15 @@ export async function edgeChat(viewer: EdgeViewer, rawMessage: unknown, emit: Ed
     const covered = !!page && !!ref && 'origin' in target && target.origin === `${ref.kind}:${ref.id}`;
     const origin = 'origin' in target && !covered ? await quiet(() => originBody(deps.sql, target.origin, 'all'), undefined) : undefined;
     const threadHistory = 'qq' in target
-      ? { text: await quiet(() => deps.qqMemory?.recent(target.qq) ?? Promise.resolve(''), ''), answers: '' }
+      ? await quiet(
+        async () => deps.qqMemory?.recentWithAnswers
+          ? deps.qqMemory.recentWithAnswers(target.qq)
+          : { text: await (deps.qqMemory?.recent(target.qq) ?? Promise.resolve('')), answers: '' },
+        { text: '', answers: '' },
+      )
       : account && 'id' in target ? await threadContextWithAnswers(deps.sql, account.userId, target.id, clock) : { text: '', answers: '' };
     const history = threadHistory.text;
-    const historyAnswers = 'qq' in target ? history : threadHistory.answers;
+    const historyAnswers = threadHistory.answers;
     const profile = account && deps.profileFor ? await quiet(() => deps.profileFor!(account, message), undefined) : undefined;
     const promptContext = [profile?.text, origin, history, page].filter(Boolean).join('\n\n');
     const traced = <T>(value: T): T => profile ? withoutBlock(value, profile.text, profilePlaceholder(profile.count)) : value;

@@ -16,6 +16,7 @@ const { edgeChat } = await import('../src/web-agent/edge-chat.js');
 const { handleWebAgent } = await import('../src/web-agent/edge-http.js');
 const { runAgentTurn, webSystem, WEB_SYSTEM } = await import('../src/web-agent/edge-ask.js');
 const { CARD_RULES, CARD_TOOL_NAMES, MAX_CARDS_PER_ANSWER, createCardSession, d1CardChecks } = await import('../src/web-agent/card-tools.js');
+const { d1QqMemory } = await import('../src/web-agent/qq-memory-d1.js');
 const { stripCardToolLeak } = await import('../src/web-agent/edge-output.js');
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -534,6 +535,87 @@ test('#35: follow-up turn allows show_answer_card for public /qa/ links from thr
   store.db.prepare('DELETE FROM public_qa WHERE id=?').run(FULL);
   const withdrawn = await runFollowUp('再展示一次刚才那条卡片', [call('show_answer_card', { qaId: '28dffdac' }), call('show_answer_card', { qaId: FULL })]);
   assert.deepEqual(withdrawn.tools, []);
+
+  store.close();
+});
+
+test('#35: scanAnswers handles trailing ASCII punctuation and markdown emphasis without silent misses', async () => {
+  const { store, sql } = openPrefixed();
+  store.db.prepare('INSERT INTO public_qa (id, question, answer, asked_on, url, visitor) VALUES (?,?,?,?,?,1)')
+    .run('qa00000009', '标点测试', '正文', '2026-10-01', '/qa/qa00000009');
+
+  const samples: Array<[string, string, string]> = [
+    ['See /qa/28dffdac.', '28dffdac', FULL],
+    ['重点见 **/qa/28dffdac** 即可', '28dffdac', FULL],
+    [`Full link: /qa/${FULL}.`, FULL, FULL],
+    [`Bold full: **/qa/${FULL}**`, FULL, FULL],
+    ['Underscore __/qa/28dffdac__ here', '28dffdac', FULL],
+    ['参考“/qa/28dffdac”继续', '28dffdac', FULL],
+    ['Legacy id /qa/qa00000009.', 'qa00000009', 'qa00000009'],
+  ];
+  for (const [text, given, expected] of samples) {
+    const events: string[] = [];
+    const session = createCardSession(d1CardChecks(sql, 'all'), c => events.push(c.id));
+    session.scanAnswers(text);
+    const out = await session.call('show_answer_card', { qaId: given });
+    assert.match(out, /卡片已展示/, `${text} => ${out}`);
+    session.commit();
+    assert.deepEqual(events, [expected], text);
+  }
+  store.close();
+});
+
+test('#35: QQ thread follow-up only allowlists assistant answers and never scans raw mixed history', async () => {
+  const { store, sql } = openPrefixed();
+  const QQ = 123456;
+  store.db.prepare('INSERT INTO public_qa (id, question, answer, asked_on, url, visitor) VALUES (?,?,?,?,?,1)')
+    .run('qa00000009', '用户贴的问答', '正文', '2026-10-01', '/qa/qa00000009');
+  store.db.prepare("INSERT INTO conversation_turns (scope, id, time, question, answer, epoch, outcome) VALUES (?,?,?,?,?,0,'answer')")
+    .run(`private:${QQ}`, 'qq-turn-1', T, '我在 QQ 提问里贴了 /qa/qa00000009', '助手回答引用了 **/qa/28dffdac**。');
+
+  const runQqFollowUp = async (qqMemory: Parameters<typeof edgeChat>[4]['qqMemory'], calls: ReturnType<typeof fauxAssistantMessage>[]) => {
+    const s = script(cards('好的，展开说明。', ...calls));
+    const tools: { name: string; id: string }[] = [];
+    const result = await edgeChat(
+      { userId: 'user-1', qqId: QQ },
+      '继续说一下刚才那条',
+      { delta() {}, replace() {}, tool: c => tools.push({ name: c.name, id: c.id }) },
+      new AbortController().signal,
+      {
+        sql,
+        limits: LIMITS,
+        now: () => NOW + 60_000,
+        cards: true,
+        qqMemory,
+        ask: i => runAgentTurn({ streamFn: s.streamFn, model: s.model, ...i }),
+      },
+      undefined,
+      'qq',
+    );
+    return { result, tools };
+  };
+
+  // d1QqMemory provides recentWithAnswers -> assistant link is allowed, user-pasted link is rejected.
+  const withD1 = await runQqFollowUp(d1QqMemory(sql), [
+    call('show_answer_card', { qaId: '28dffdac' }),
+    call('show_answer_card', { qaId: 'qa00000009' }),
+  ]);
+  assert.equal(withD1.result.status, 'ok');
+  assert.deepEqual(withD1.tools, [{ name: 'show_answer_card', id: FULL }]);
+
+  // A recent()-only QqMemory has no role separation -> raw history must NOT allowlist anything.
+  const recentOnly = await runQqFollowUp(
+    {
+      async recent() { return '问：贴了 /qa/qa00000009\n答：见 /qa/28dffdac'; },
+      async add() {},
+    },
+    [
+      call('show_answer_card', { qaId: '28dffdac' }),
+      call('show_answer_card', { qaId: 'qa00000009' }),
+    ],
+  );
+  assert.equal(recentOnly.result.status, 'ok');
+  assert.deepEqual(recentOnly.tools, []);
 
   store.close();
 });
