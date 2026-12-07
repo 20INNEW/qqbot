@@ -11,7 +11,7 @@
 [![Node.js >= 24](https://img.shields.io/badge/Node.js-%3E%3D24-339933.svg)](package.json)
 [![Live Site](https://img.shields.io/badge/Demo-jiajia.fun-0f766e.svg)](https://jiajia.fun)
 
-简体中文 · [English](README.en.md) · [在线演示](https://jiajia.fun) · [交流群](#交流群与作者) · [作者主页](https://joyehuang.me) · [参与贡献](CONTRIBUTING.md) · [安全政策](SECURITY.md)
+简体中文 · [English](README.en.md) · [在线演示](https://jiajia.fun) · [社群与开发群](#社群与作者) · [作者主页](https://joyehuang.me) · [参与贡献](CONTRIBUTING.md) · [安全政策](SECURITY.md)
 
 </div>
 
@@ -61,13 +61,27 @@ node dashboard-ui/test/mock-api-server.mjs \
 - **可选增强组件**：无网只读 HTML-to-PNG 卡片沙箱见 [`deploy/sandbox/`](deploy/sandbox/)；本地回环 Langfuse 观测见 [`deploy/langfuse/`](deploy/langfuse/)。
 - **线上运维红线**：见 [`.agents/skills/vps-ops/SKILL.md`](.agents/skills/vps-ops/SKILL.md) 与 [`.agents/skills/release-ops/SKILL.md`](.agents/skills/release-ops/SKILL.md)。
 
-## 交流群与作者
+## 社群与作者
 
-欢迎加入 QQ 交流群 **一群开心快乐的小奶龙**（群号：`831907794`）——**夹夹本体（群里叫「副校长」）就在群里**，可直接 `@` 它体验提问与知识库沉淀流程：
+- **QQ 社群 — 一群开心快乐的小奶龙**（群号：`831907794`）：一个围绕 **AI / Agent 实践的共创社群**。不止于讨论，更鼓励先动手再提问、带着自己的思考分享，一起把想法做成项目。**夹夹本体**（群助教「副校长」）就在群里，可直接 `@副校长` 体验问答、面经收录与 [`jiajia.fun`](https://jiajia.fun) 知识库沉淀。
+- **飞书开发群 — 副校长开发群**：我们想把开源再往前推一步——**不止代码开源，更把背后的 Prompt 与完整的开发流程一并公开**。项目日常就在群里以 **AI-Native** 的方式公开推进：从需求拆解、问题排查、Prompt 调优、Agent 协同编码到测试验证与 PR 评审，全过程透明可见。无论你是想参与共建、交流自托管部署，还是单纯想来围观、学习一套真实运转的 AI-Native 开发工作流，都欢迎扫码加入（二维码永久有效）。
 
-<p align="center">
-  <img src=".github/assets/qq-group-qr.jpg" alt="QQ 交流群二维码（一群开心快乐的小奶龙，群号 831907794）" width="220" />
-</p>
+<div align="center">
+<table>
+  <tr>
+    <td align="center">
+      <strong>QQ 社群（AI / Agent 实践共创）</strong><br />
+      <sub>一群开心快乐的小奶龙 · 群号 <code>831907794</code></sub><br /><br />
+      <img src=".github/assets/qq-group-qr.jpg" alt="QQ 社群二维码（一群开心快乐的小奶龙，群号 831907794）" width="220" />
+    </td>
+    <td align="center">
+      <strong>飞书开发群（AI-Native 公开开发）</strong><br />
+      <sub>副校长开发群 · 飞书扫码加入</sub><br /><br />
+      <img src=".github/assets/feishu-dev-group-qr.png" alt="飞书开发群二维码（副校长开发群）" width="240" />
+    </td>
+  </tr>
+</table>
+</div>
 
 - 作者个人网站：[joyehuang.me](https://joyehuang.me) · 在线知识库：[jiajia.fun](https://jiajia.fun)
 
