@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFauxCore, fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
-import { TOOL_LIMIT_RESULT, WEB_ANSWER_BUDGET_TOKENS, WEB_TOOL_CALL_LIMIT, budgetNote, toolGate, wantsDetail } from '../src/web-agent/turn-budget.js';
+import { TOOL_LIMIT_RESULT, WEB_ANSWER_BUDGET_TOKENS, WEB_TOOL_CALL_LIMIT, budgetNote, toolGate, wantsBrief, wantsDetail } from '../src/web-agent/turn-budget.js';
 import { runAgentTurn } from '../src/web-agent/edge-ask.js';
 
 // #1332: the per-turn answer-length note and tool-call cap, offline.
@@ -129,23 +129,31 @@ test('#36 budgetNote gives a concise note for explicit brief asks without overri
     '这篇讲的是什么？一句话概括',
     '你好，请用一句话介绍你自己',
     '只要结论，别展开',
+    '简短回答，不要展开',
     '简短回答，不超过两句话',
-    '不用太详细，简单概括一下这篇文章的重点',
+    '不用太详细，简短概括一下这篇文章的重点',
     '长话短说，讲讲 MCP',
     'TL;DR what is Agent Harness',
     '简洁总结一下核心差异',
     'briefly explain MCP',
   ]) {
+    assert.equal(wantsBrief(q), true, q);
     const note = budgetNote(q);
     assert.doesNotMatch(note, /3～5 点/, `${q} => ${note}`);
     assert.doesNotMatch(note, /需要展开/, `${q} => ${note}`);
     assert.match(note, /简短|一两句/, `${q} => ${note}`);
   }
   for (const q of ['不要太简单，详细讲讲 Agent Harness', '别太短，展开说说', '详细展开讲一下 MCP 协议', '帮我看下 https://github.com/example-org/example-agent']) {
+    assert.equal(wantsBrief(q), false, q);
     assert.match(budgetNote(q), /需要展开/, q);
   }
-  // Casual polite openers, bare adjectives describing target code/design, and narrative mentions of 「一句话」/briefly must keep the default 3～5 点 budget.
+  // DETAIL_DENY (#1450) only cancels expansion back to the default 3～5 点 tier; casual openers, code adjectives, and BRIEF_DENY also stay default.
   for (const q of [
+    '不用太详细',
+    '不用太详细，给我 3 点建议',
+    '代码里别写完整路径，帮我改脚本',
+    '不要太详细，但也不用一句话概括',
+    '不用一句话概括',
     'MCP 和 Function Calling 有什么区别',
     '怎么简单实现一个 HTTP 服务器',
     '这个概念简单吗',
@@ -159,6 +167,7 @@ test('#36 budgetNote gives a concise note for explicit brief asks without overri
     '论文里有一句话我没看懂：「Attention is all you need」，帮我分析背后的推导',
     'The paper briefly mentions LoRA rank; how does initialization interact with it?',
   ]) {
+    assert.equal(wantsBrief(q), false, q);
     assert.match(budgetNote(q), /3～5 点/, q);
   }
 });

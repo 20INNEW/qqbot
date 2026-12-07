@@ -41,7 +41,6 @@ export function wantsDetail(question: string): boolean {
 /** Whether the asker explicitly asked for a brief / one-sentence / conclusion-only answer (#36). */
 export function wantsBrief(question: string): boolean {
   if (wantsDetail(question)) return false;
-  if (DETAIL_DENY.test(question)) return true;
   return !BRIEF_DENY.test(question) && BRIEF_ASK.test(question);
 }
 
