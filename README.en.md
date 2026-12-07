@@ -11,7 +11,7 @@
 [![Node.js >= 24](https://img.shields.io/badge/Node.js-%3E%3D24-339933.svg)](package.json)
 [![Live Site](https://img.shields.io/badge/Demo-jiajia.fun-0f766e.svg)](https://jiajia.fun)
 
-[简体中文](README.md) · English · [Live Demo](https://jiajia.fun) · [Community](#community--author) · [Author](https://joyehuang.me) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[简体中文](README.md) · English · [Live Demo](https://jiajia.fun) · [Community & Dev Group](#community--author) · [Author](https://joyehuang.me) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 </div>
 
@@ -63,19 +63,19 @@ This repository follows a **zero-docs** policy—no separate prose docs director
 
 ## Community & Author
 
-- **QQ User Group — 一群开心快乐的小奶龙** (Group ID: `831907794`): **Jiajia (known as「副校长」in the group) is live there**, so you can `@` mention it directly to try out the Q&A and knowledge-base flow.
-- **Feishu Dev Group — 副校长开发群**: For contributors and self-hosters to discuss architecture, development, PRs/Issues, and self-hosting troubleshooting (permanent QR code).
+- **QQ Co-Creation Community — 一群开心快乐的小奶龙** (Group ID: `831907794`): A hands-on **AI / Agent practice and co-creation community**—focused on building together, trying things before asking, and sharing ideas with your own thinking. **Jiajia (known as「副校长」, the group teaching-assistant bot)** is live inside; `@` mention it to try out Q&A, interview-note archiving, and knowledge-base curation on [`jiajia.fun`](https://jiajia.fun).
+- **Feishu Open Dev Group — 副校长开发群**: We want to take open source one step further—**not only open-sourcing the code, but also opening up the prompts and the entire development workflow**. We build this project in an **AI-native** way right in the open: from scoping and debugging to prompt iteration, agent-assisted coding, testing, and PR reviews. Whether you want to contribute, troubleshoot self-hosting, or simply follow along and learn from a real-world AI-native engineering workflow, scan to join (permanent QR code).
 
 <div align="center">
 <table>
   <tr>
     <td align="center">
-      <strong>QQ User Group (Try Jiajia)</strong><br />
+      <strong>QQ Community (AI / Agent Co-Creation)</strong><br />
       <sub>一群开心快乐的小奶龙 · Group ID <code>831907794</code></sub><br /><br />
-      <img src=".github/assets/qq-group-qr.jpg" alt="QQ Group QR Code (Group ID 831907794)" width="220" />
+      <img src=".github/assets/qq-group-qr.jpg" alt="QQ Community QR Code (Group ID 831907794)" width="220" />
     </td>
     <td align="center">
-      <strong>Feishu Dev Group (Contributors)</strong><br />
+      <strong>Feishu Dev Group (Open AI-Native Dev)</strong><br />
       <sub>副校长开发群 · Scan with Feishu</sub><br /><br />
       <img src=".github/assets/feishu-dev-group-qr.png" alt="Feishu Dev Group QR Code (副校长开发群)" width="240" />
     </td>
