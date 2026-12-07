@@ -7,18 +7,26 @@ import { RECENT_ROW_LIMIT, type RecentQa } from './recent-qa.js';
 import { MAX_SEARCH_SOURCES, careerSearchTerms, citeIdFor, isCareerQuestion, groundedSources, groundingPrompt, isSocialTurn, mergeSources, searchContextSources, type GroundedSource, type SearchSourceRef } from './grounding.js';
 
 /**
- * Public search for the Worker web agent (#326). Both lookups are FTS5 trigram MATCH queries.
- * LIKE is not used: D1 bills every row a LIKE scan reads.
+ * Public search for the web / MCP agent (#326, upgraded in #22). Primary lookups use multi-term
+ * SQLite FTS5 trigram MATCH ranked by bm25 (with short-term rerank boost); 2-char-only queries
+ * fall back to bounded indexed scans filtered in JS. LIKE is never used.
  */
 const CJK = /[\u3400-\u9fff]{3,8}/g;
 const ID = /^[\w-]{1,64}$/;
+const FTS_PHRASE_LIMIT = 24;
+const SHORT_TERM_LIMIT = 4;
+const FTS_CANDIDATES = 12;
+const SHORT_ENTRY_CANDIDATES = 80;
+const SHORT_QA_CANDIDATES = 120;
+const HIT_LIMIT = 3;
+const ASCII_SHORT = /^[a-z0-9+#]+$/;
 
 export interface EdgeHitEntry { id: string; title: string; conclusion: string; points: string[]; asOf: string; mayExpire: boolean; url?: string }
 export interface EdgeHitQa { id: string; question: string; answer: string; date: string; url?: string }
 export interface EdgeHits { entries: EdgeHitEntry[]; qa: EdgeHitQa[] }
 export type EdgeScope = 'all' | 'featured';
 
-/** Longest indexed token. Trigram MATCH needs at least 3 characters, so a shorter question does not search. */
+/** Longest indexed token. Retained for callers/tests inspecting a single 3+ char trigram term. */
 export function ftsTerm(query: string): string | undefined {
   const q = query.trim().toLowerCase();
   if (!q) return;
@@ -27,9 +35,65 @@ export function ftsTerm(query: string): string | undefined {
   return [...runs, ...words].sort((a, b) => [...b].length - [...a].length || a.localeCompare(b))[0];
 }
 
+/**
+ * Multi-term extraction for FTS5 trigram + short-term boost/fallback (#22):
+ * collects all whole 3+ char runs first so later keywords are never evicted, then evenly samples
+ * overlapping 3-char trigrams across CJK runs > 6 chars so long conversational tails stay searchable.
+ */
+export function ftsTerms(query: string): { strict: string[]; phrases: string[]; short: string[] } {
+  const q = query.trim().toLowerCase().normalize('NFKC');
+  if (!q) return { strict: [], phrases: [], short: [] };
+  const runs = q.match(/[\u3400-\u9fff]+|(?:[^\s\p{P}\p{S}\u3400-\u9fff]|[+#])+/gu) ?? [];
+  const strict: string[] = [];
+  const phrases: string[] = [];
+  const short: string[] = [];
+  const longCjk: string[][] = [];
+  const add = (list: string[], term: string) => { if (!list.includes(term)) list.push(term); };
+  for (const run of runs) {
+    const chars = [...run].slice(0, 32);
+    if (chars.length < 2) continue;
+    if (chars.length === 2) { add(short, chars.join('')); continue; }
+    const whole = chars.join('');
+    add(strict, whole);
+    add(phrases, whole);
+    if (chars.length > 6 && /[\u3400-\u9fff]/u.test(run)) longCjk.push(chars);
+  }
+  const cappedStrict = strict.slice(0, FTS_PHRASE_LIMIT);
+  const cappedPhrases = phrases.slice(0, FTS_PHRASE_LIMIT);
+  for (let c = 0; c < longCjk.length; c++) {
+    const remaining = FTS_PHRASE_LIMIT - cappedPhrases.length;
+    if (remaining <= 0) break;
+    // Share remaining slots across long clauses so an early verbose clause cannot starve later keywords.
+    const budget = Math.max(1, Math.floor(remaining / (longCjk.length - c)));
+    const chars = longCjk[c]!;
+    const trigrams: string[] = [];
+    for (let i = 0; i + 3 <= chars.length; i++) trigrams.push(chars.slice(i, i + 3).join(''));
+    if (trigrams.length <= budget) {
+      for (const t of trigrams) add(cappedPhrases, t);
+    } else if (budget === 1) {
+      add(cappedPhrases, trigrams[trigrams.length - 1]!);
+    } else {
+      for (let k = 0; k < budget; k++) {
+        const idx = Math.round((k * (trigrams.length - 1)) / (budget - 1));
+        add(cappedPhrases, trigrams[idx]!);
+      }
+    }
+  }
+  return {
+    strict: cappedStrict,
+    phrases: cappedPhrases.slice(0, FTS_PHRASE_LIMIT),
+    short: short.slice(0, SHORT_TERM_LIMIT),
+  };
+}
+
 /** A quoted FTS5 phrase. Operators in the question stay inside the quotes. */
 export function ftsMatch(term: string): string {
   return `"${term.replaceAll('"', '')}"`;
+}
+
+/** Quoted FTS5 phrases combined with AND (strict multi-term match) or OR (broad bm25 recall). */
+export function ftsQuery(phrases: readonly string[], op: 'AND' | 'OR' = 'OR'): string {
+  return phrases.map(ftsMatch).join(` ${op} `);
 }
 
 const entryUrl = (id: string) => ID.test(id) ? `/entries?id=${id}` : undefined;
@@ -48,23 +112,101 @@ function pointsOf(raw: string): string[] {
   } catch { return []; }
 }
 
-const ENTRY_SQL = `SELECT e.id, e.title, e.conclusion, e.points, e.as_of, e.may_expire
+const ENTRY_SQL = `SELECT e.id, e.title, e.conclusion, e.points, e.as_of, e.may_expire, bm25(entries_fts) AS rank
   FROM entries_fts JOIN entries e ON e.id = entries_fts.entry_id
   WHERE entries_fts MATCH ? AND e.status = 'published' AND (? = 0 OR e.featured = 1)
-  LIMIT 3`;
-const QA_SQL = `SELECT q.id, q.question, q.answer, q.asked_on, q.url
+  ORDER BY rank
+  LIMIT ${FTS_CANDIDATES}`;
+const QA_SQL = `SELECT q.id, q.question, q.answer, q.asked_on, q.url, bm25(public_qa_fts) AS rank
   FROM public_qa_fts JOIN public_qa q ON q.id = public_qa_fts.qa_id
   WHERE public_qa_fts MATCH ? AND (? = 0 OR q.visitor = 1)
-  LIMIT 3`;
+  ORDER BY rank
+  LIMIT ${FTS_CANDIDATES}`;
+// Bounded indexed fallbacks for 2-char short terms (no LIKE, no full table scan; rides entries_status_updated & public_qa_asked).
+const SHORT_ENTRY_SQL = `SELECT id, title, conclusion, points, as_of, may_expire
+  FROM entries
+  WHERE status = 'published' AND (? = 0 OR featured = 1)
+  ORDER BY updated_at DESC
+  LIMIT ${SHORT_ENTRY_CANDIDATES}`;
+const SHORT_QA_SQL = `SELECT id, question, answer, asked_on, url
+  FROM public_qa
+  WHERE asked_on >= '' AND (? = 0 OR visitor = 1)
+  ORDER BY asked_on DESC, id DESC
+  LIMIT ${SHORT_QA_CANDIDATES}`;
+
+type EntryRow = { id: string; title: string; conclusion: string; points: string; as_of: string; may_expire: number; rank?: number };
+type QaRow = { id: string; question: string; answer: string; asked_on: string; url: string | null; rank?: number };
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+type ShortMatcher = (haystack: string) => boolean;
+function compileShortMatchers(terms: readonly string[]): ShortMatcher[] {
+  return terms.map(term => {
+    if (!ASCII_SHORT.test(term)) return (haystack: string) => haystack.includes(term);
+    const re = new RegExp(`(?<![a-z0-9])${escapeRegExp(term)}(?![a-z0-9])`);
+    return (haystack: string) => re.test(haystack);
+  });
+}
+
+function shortScore(matchers: readonly ShortMatcher[], primary: string, secondary: string): number {
+  const head = primary.toLowerCase().normalize('NFKC');
+  const body = secondary.toLowerCase().normalize('NFKC');
+  let score = 0;
+  for (const match of matchers) {
+    if (match(head)) score += 3;
+    else if (match(body)) score += 1;
+  }
+  return score;
+}
+
+function rankShort<T>(rows: readonly T[], matchers: readonly ShortMatcher[], fields: (row: T) => [string, string]): T[] {
+  return rows
+    .map(row => ({ row, score: shortScore(matchers, ...fields(row)) }))
+    .filter(item => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, HIT_LIMIT)
+    .map(item => item.row);
+}
+
+function pickFtsHits<T extends { rank?: number }>(rows: readonly T[], matchers: readonly ShortMatcher[], fields: (row: T) => [string, string]): T[] {
+  if (!matchers.length) return rows.slice(0, HIT_LIMIT);
+  // Shift bm25 rank (lower/more negative = more relevant) into a strictly positive base so small-corpus positive ranks keep their order.
+  const maxRank = Math.max(0, ...rows.map(row => row.rank ?? 0));
+  return rows
+    .map(row => ({ row, score: (maxRank - (row.rank ?? 0) + 1) * (1 + 0.5 * shortScore(matchers, ...fields(row))) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, HIT_LIMIT)
+    .map(item => item.row);
+}
 
 /** `featured` is the visitor scope: published featured entries and visitor-visible Q&A. Accounts pass `all`. */
 export async function searchCorpus(sql: SqlDb, query: string, scope: EdgeScope): Promise<EdgeHits> {
-  const term = ftsTerm(query);
-  if (!term) return { entries: [], qa: [] };
-  const match = ftsMatch(term);
+  const { strict, phrases, short } = ftsTerms(query);
+  if (!phrases.length && !short.length) return { entries: [], qa: [] };
   const narrow = scope === 'featured' ? 1 : 0;
-  const entries = await sql.prepare(ENTRY_SQL).bind(match, narrow).all<{ id: string; title: string; conclusion: string; points: string; as_of: string; may_expire: number }>();
-  const qa = await sql.prepare(QA_SQL).bind(match, narrow).all<{ id: string; question: string; answer: string; asked_on: string; url: string | null }>();
+  const shortMatchers = compileShortMatchers(short);
+  const entryFields = (e: EntryRow): [string, string] => [e.title, `${e.conclusion}\n${e.points}`];
+  const qaFields = (q: QaRow): [string, string] => [q.question, q.answer];
+  let entries: EntryRow[] = [];
+  let qa: QaRow[] = [];
+  const strictMatch = strict.length ? ftsQuery(strict, 'AND') : '';
+  if (strictMatch) {
+    entries = await sql.prepare(ENTRY_SQL).bind(strictMatch, narrow).all<EntryRow>();
+    qa = await sql.prepare(QA_SQL).bind(strictMatch, narrow).all<QaRow>();
+  }
+  if (phrases.length) {
+    const broadMatch = ftsQuery(phrases, 'OR');
+    // Only widen to OR when strict AND returns no hits so exact multi-term matches are not diluted by partial hits.
+    if (broadMatch !== strictMatch) {
+      if (!entries.length) entries = await sql.prepare(ENTRY_SQL).bind(broadMatch, narrow).all<EntryRow>();
+      if (!qa.length) qa = await sql.prepare(QA_SQL).bind(broadMatch, narrow).all<QaRow>();
+    }
+  }
+  entries = entries.length
+    ? pickFtsHits(entries, shortMatchers, entryFields)
+    : (shortMatchers.length ? rankShort(await sql.prepare(SHORT_ENTRY_SQL).bind(narrow).all<EntryRow>(), shortMatchers, entryFields) : []);
+  qa = qa.length
+    ? pickFtsHits(qa, shortMatchers, qaFields)
+    : (shortMatchers.length ? rankShort(await sql.prepare(SHORT_QA_SQL).bind(narrow).all<QaRow>(), shortMatchers, qaFields) : []);
   const open = await openQaPathsOrNone(sql, qa.map(q => q.id));
   return {
     entries: entries.map(e => ({ id: e.id, title: e.title, conclusion: e.conclusion, points: pointsOf(e.points), asOf: e.as_of, mayExpire: e.may_expire === 1, url: entryUrl(e.id) })),
@@ -233,4 +375,4 @@ export function formatHits(hits: EdgeHits): string {
   ].join('\n\n---\n\n');
 }
 
-export const SEARCH_SQL = { recent: RECENT_SQL, open: OPEN_SQL, entries: ENTRY_SQL, qa: QA_SQL, entriesById: ENTRY_BY_ID_SQL, qaById: QA_BY_ID_SQL };
+export const SEARCH_SQL = { recent: RECENT_SQL, open: OPEN_SQL, entries: ENTRY_SQL, qa: QA_SQL, shortEntries: SHORT_ENTRY_SQL, shortQa: SHORT_QA_SQL, entriesById: ENTRY_BY_ID_SQL, qaById: QA_BY_ID_SQL };

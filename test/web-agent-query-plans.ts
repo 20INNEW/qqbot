@@ -68,6 +68,8 @@ test('edge web-agent queries use an index, and none of them is a LIKE', async ()
   await repoCache.putRawProbe?.('octo/demo', '（GitHub 匿名接口限流了，暂时读不到源码。先按 README 和用户贴出的内容回答，并说明这次没看到源码。）', now);
   assert.match((await repoCache.getRawProbe?.('octo/demo', now)) ?? '', /限流/);
   await searchCorpus(sql, '夹夹检索测试标题', 'all');
+  await searchCorpus(sql, '夹夹', 'featured');
+  await searchCorpus(sql, 'React 缓存', 'all');
   await searchCorpus(sql, '夹', 'featured');
   await contextCorpus(sql, [{ kind: 'entry', id: 'entry0001' }, { kind: 'qa', id: 'qa00000001' }], 'featured');
   await recentCorpus(sql, '2026-09-25', 'featured');

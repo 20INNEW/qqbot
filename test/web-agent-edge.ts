@@ -48,20 +48,22 @@ function open() {
 const emit = { delta() {}, replace() {}, status() {} };
 const askText = (text: string) => async () => ({ text });
 
-test('trigram search finds the published row, a two-character term does not search, and the SQL has no LIKE', async () => {
+test('trigram search finds the published row, 2-char short terms use bounded indexed fallback, 1-char does not search, and SQL has no LIKE', async () => {
   const { store, sql } = open();
   assert.equal(ftsTerm('夹夹'), undefined);
   assert.equal(ftsTerm(TITLE), TITLE);
   const found = await searchCorpus(sql, TITLE, 'all');
   assert.equal(found.entries[0]?.id, 'entry0001');
   assert.equal(found.qa[0]?.id, 'qa00000001');
-  assert.deepEqual(await searchCorpus(sql, '夹夹', 'all'), { entries: [], qa: [] });
+  const twoChar = await searchCorpus(sql, '夹夹', 'all');
+  assert.equal(twoChar.entries[0]?.id, 'entry0001');
+  assert.equal(twoChar.qa[0]?.id, 'qa00000001');
+  assert.deepEqual(await searchCorpus(sql, '夹', 'all'), { entries: [], qa: [] });
   const visitor = await searchCorpus(sql, '只有登录能看见的标题', 'featured');
   assert.deepEqual(visitor.entries, []);
   const account = await searchCorpus(sql, '只有登录能看见的标题', 'all');
   assert.equal(account.entries[0]?.id, 'entry0002');
-  assert.doesNotMatch(SEARCH_SQL.entries, /\blike\b/i);
-  assert.doesNotMatch(SEARCH_SQL.qa, /\blike\b/i);
+  for (const text of Object.values(SEARCH_SQL)) assert.doesNotMatch(text, /\blike\b/i);
   store.close();
 });
 
@@ -1163,4 +1165,61 @@ test('answer sources list one concrete question and distinguish short titles (#1
   });
   assert.equal(fromSearch.length, 1);
   assert.equal(fromSearch[0]?.url, '/qa/8ff63f48-metabot');
+});
+
+test('#22: searchCorpus supports multi-term bm25, tail-safe long queries, mixed short-term boost, Latin boundaries, and visitor isolation', async () => {
+  const { store, sql } = open();
+  const addEntry = (id: string, title: string, conclusion: string, featured: number, ts: string) => {
+    store.db.prepare(`INSERT INTO entries (id, title, conclusion, points, type, as_of, may_expire, status, featured, created_at, updated_at) VALUES (?,?,?,'[]','method','2026-10-02',0,'published',?,?,?)`)
+      .run(id, title, conclusion, featured, ts, ts);
+    store.db.prepare('INSERT INTO entries_fts (entry_id, body) VALUES (?,?)').run(id, `${title}\n${conclusion}`);
+  };
+  const addQa = (id: string, question: string, answer: string, visitor: number, day: string) => {
+    store.db.prepare('INSERT INTO public_qa (id, question, answer, asked_on, url, visitor) VALUES (?,?,?,?,?,?)')
+      .run(id, question, answer, day, `/qa/${id}`, visitor);
+    store.db.prepare('INSERT INTO public_qa_fts (qa_id, body) VALUES (?,?)').run(id, `${question}\n${answer}`);
+  };
+
+  addEntry('entry-cache-pub', '服务端缓存失效策略', '用版本号和短 TTL 控制缓存一致性。', 1, '2026-10-15T03:00:00.000Z');
+  addEntry('entry-cache-priv', '仅登录可见的缓存调优', '登录账号才可见的缓存方案。', 0, '2026-10-15T04:00:00.000Z');
+  addEntry('entry-blog-weak', '前端工程化随笔', '聊聊静态站点前端构建体验。', 1, '2026-10-15T01:00:00.000Z');
+  addEntry('entry-blog-best', '个人博客前端框架推荐', '个人博客前端推荐 Astro 与简洁静态主题。', 1, '2026-10-15T02:00:00.000Z');
+  addEntry('entry-ctx-tail', 'Agent 上下文压缩实战', '长对话上下文压缩时保留工具结论。', 1, '2026-10-15T05:00:00.000Z');
+  addEntry('entry-react-setup', 'React 项目脚手架配置', 'React 初始化与 React 构建配置步骤。', 1, '2026-10-15T06:00:00.000Z');
+  addEntry('entry-react-cache', 'React 缓存策略实践', 'React 页面数据缓存与失效处理。', 1, '2026-10-15T07:00:00.000Z');
+  addEntry('entry-email-noise', 'Email detail main settings', 'Handle email delivery detail in main handler.', 1, '2026-10-15T08:00:00.000Z');
+  addEntry('entry-ai-real', 'AI 应用工程实践', '构建可靠 AI Agent 的关键要点。', 1, '2026-10-15T09:00:00.000Z');
+  addQa('qa-cache-pub', '缓存击穿怎么处理', '给热点 key 加互斥锁或逻辑过期。', 1, '2026-10-05');
+  addQa('qa-cache-priv', '仅登录可见的缓存排查记录', '账号可见的内部缓存排查步骤。', 0, '2026-10-06');
+
+  // 1. Two-char recall + BOTH entries.featured AND public_qa.visitor isolation.
+  const visitorShort = await searchCorpus(sql, '缓存', 'featured');
+  assert.equal(visitorShort.entries.some(e => e.id === 'entry-cache-pub'), true);
+  assert.equal(visitorShort.entries.some(e => e.id === 'entry-cache-priv'), false);
+  assert.equal(visitorShort.qa.some(q => q.id === 'qa-cache-pub'), true);
+  assert.equal(visitorShort.qa.some(q => q.id === 'qa-cache-priv'), false);
+
+  const accountShort = await searchCorpus(sql, '缓存', 'all');
+  assert.equal(accountShort.entries.some(e => e.id === 'entry-cache-priv'), true);
+  assert.equal(accountShort.qa.some(q => q.id === 'qa-cache-priv'), true);
+
+  // 2. Two-char Latin word boundaries: "ai" hits "AI 应用工程实践", never "email/detail/main".
+  const aiHits = await searchCorpus(sql, 'ai', 'featured');
+  assert.equal(aiHits.entries.some(e => e.id === 'entry-ai-real'), true);
+  assert.equal(aiHits.entries.some(e => e.id === 'entry-email-noise'), false);
+
+  // 3. Long conversational Chinese queries keep tail keywords and rank multi-term hits first via bm25.
+  assert.equal((await searchCorpus(sql, '群里有没有关于个人博客的前端推荐呀', 'featured')).entries[0]?.id, 'entry-blog-best');
+  assert.equal((await searchCorpus(sql, '请问一下大家在群里有没有讨论过如何优化上下文压缩', 'featured')).entries[0]?.id, 'entry-ctx-tail');
+  // Multi-clause verbose Chinese query shares the 24-phrase budget so the second clause keeps its tail trigrams.
+  const { ftsTerms } = await import('../src/web-agent/edge-search.js');
+  const multiClause = ftsTerms('请问一下大家在群里有没有讨论过如何排查线上数据库连接池耗尽，顺便问下长对话上下文压缩');
+  assert.ok(multiClause.phrases.length <= 24);
+  assert.ok(multiClause.phrases.some(p => p.includes('上下文') || p.includes('文压缩')), `second clause starved: ${multiClause.phrases.join(', ')}`);
+  assert.equal((await searchCorpus(sql, '请问一下大家在群里有没有讨论过如何排查线上数据库连接池耗尽，顺便问下长对话上下文压缩', 'featured')).entries[0]?.id, 'entry-ctx-tail');
+
+  // 4. Mixed long + short query boosts entries matching both "React" and "缓存".
+  assert.equal((await searchCorpus(sql, 'React 缓存', 'featured')).entries[0]?.id, 'entry-react-cache');
+
+  store.close();
 });
