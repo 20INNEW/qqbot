@@ -11,7 +11,7 @@
 [![Node.js >= 24](https://img.shields.io/badge/Node.js-%3E%3D24-339933.svg)](package.json)
 [![Live Site](https://img.shields.io/badge/Demo-jiajia.fun-0f766e.svg)](https://jiajia.fun)
 
-[简体中文](README.md) · English · [Live Demo](https://jiajia.fun) · [QQ Group](#community--author) · [Author](https://joyehuang.me) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[简体中文](README.md) · English · [Live Demo](https://jiajia.fun) · [Community](#community--author) · [Author](https://joyehuang.me) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 </div>
 
@@ -63,11 +63,25 @@ This repository follows a **zero-docs** policy—no separate prose docs director
 
 ## Community & Author
 
-Join our QQ group **一群开心快乐的小奶龙** (Group ID: `831907794`) — **Jiajia (known as「副校长」in the group) is live there**, so you can `@` mention it directly to try out the Q&A and knowledge-base flow:
+- **QQ User Group — 一群开心快乐的小奶龙** (Group ID: `831907794`): **Jiajia (known as「副校长」in the group) is live there**, so you can `@` mention it directly to try out the Q&A and knowledge-base flow.
+- **Feishu Dev Group — 副校长开发群**: For contributors and self-hosters to discuss architecture, development, PRs/Issues, and self-hosting troubleshooting (permanent QR code).
 
-<p align="center">
-  <img src=".github/assets/qq-group-qr.jpg" alt="QQ Group QR Code (Group ID 831907794)" width="220" />
-</p>
+<div align="center">
+<table>
+  <tr>
+    <td align="center">
+      <strong>QQ User Group (Try Jiajia)</strong><br />
+      <sub>一群开心快乐的小奶龙 · Group ID <code>831907794</code></sub><br /><br />
+      <img src=".github/assets/qq-group-qr.jpg" alt="QQ Group QR Code (Group ID 831907794)" width="220" />
+    </td>
+    <td align="center">
+      <strong>Feishu Dev Group (Contributors)</strong><br />
+      <sub>副校长开发群 · Scan with Feishu</sub><br /><br />
+      <img src=".github/assets/feishu-dev-group-qr.png" alt="Feishu Dev Group QR Code (副校长开发群)" width="240" />
+    </td>
+  </tr>
+</table>
+</div>
 
 - Author's website: [joyehuang.me](https://joyehuang.me) · Live site: [jiajia.fun](https://jiajia.fun)
 

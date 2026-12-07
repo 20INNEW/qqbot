@@ -11,7 +11,7 @@
 [![Node.js >= 24](https://img.shields.io/badge/Node.js-%3E%3D24-339933.svg)](package.json)
 [![Live Site](https://img.shields.io/badge/Demo-jiajia.fun-0f766e.svg)](https://jiajia.fun)
 
-简体中文 · [English](README.en.md) · [在线演示](https://jiajia.fun) · [交流群](#交流群与作者) · [作者主页](https://joyehuang.me) · [参与贡献](CONTRIBUTING.md) · [安全政策](SECURITY.md)
+简体中文 · [English](README.en.md) · [在线演示](https://jiajia.fun) · [交流与开发群](#交流群与作者) · [作者主页](https://joyehuang.me) · [参与贡献](CONTRIBUTING.md) · [安全政策](SECURITY.md)
 
 </div>
 
@@ -63,11 +63,25 @@ node dashboard-ui/test/mock-api-server.mjs \
 
 ## 交流群与作者
 
-欢迎加入 QQ 交流群 **一群开心快乐的小奶龙**（群号：`831907794`）——**夹夹本体（群里叫「副校长」）就在群里**，可直接 `@` 它体验提问与知识库沉淀流程：
+- **QQ 交流群 — 一群开心快乐的小奶龙**（群号：`831907794`）：**夹夹本体（群里叫「副校长」）就在群里**，欢迎加入直接 `@` 它体验提问与知识库沉淀流程。
+- **飞书开发群 — 副校长开发群**：面向贡献者与自托管用户，用于功能讨论、开发协作、自托管排障与 PR / Issue 交流（二维码永久有效）。
 
-<p align="center">
-  <img src=".github/assets/qq-group-qr.jpg" alt="QQ 交流群二维码（一群开心快乐的小奶龙，群号 831907794）" width="220" />
-</p>
+<div align="center">
+<table>
+  <tr>
+    <td align="center">
+      <strong>QQ 交流群（体验夹夹）</strong><br />
+      <sub>一群开心快乐的小奶龙 · 群号 <code>831907794</code></sub><br /><br />
+      <img src=".github/assets/qq-group-qr.jpg" alt="QQ 交流群二维码（一群开心快乐的小奶龙，群号 831907794）" width="220" />
+    </td>
+    <td align="center">
+      <strong>飞书开发群（参与共建）</strong><br />
+      <sub>副校长开发群 · 飞书扫码加入</sub><br /><br />
+      <img src=".github/assets/feishu-dev-group-qr.png" alt="飞书开发群二维码（副校长开发群）" width="240" />
+    </td>
+  </tr>
+</table>
+</div>
 
 - 作者个人网站：[joyehuang.me](https://joyehuang.me) · 在线知识库：[jiajia.fun](https://jiajia.fun)
 
