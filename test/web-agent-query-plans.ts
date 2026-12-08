@@ -14,7 +14,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qq-web-agent-plans-'));
 process.env.QQBOT_CONFIG_DIR = path.join(root, 'config');
 const { edgeChat } = await import('../src/web-agent/edge-chat.js');
 const { claimLock, quotaRemaining, releaseLock, takeQuota } = await import('../src/web-agent/edge-quota.js');
-const { contextCorpus, recentCorpus, searchCorpus } = await import('../src/web-agent/edge-search.js');
+const { SEARCH_SQL, contextCorpus, recentCorpus, searchCorpus } = await import('../src/web-agent/edge-search.js');
 const { deleteThreads, listWebThreads, markRead, pageEntry, pageQa, webTurns } = await import('../src/web-agent/edge-threads.js');
   const { qaIdByPrefix } = await import('../src/web-agent/card-tools.js');
   const { githubRepoStore } = await import('../src/web-agent/github-repo-cache.js');
@@ -68,11 +68,13 @@ test('edge web-agent queries use an index, and none of them is a LIKE', async ()
   await repoCache.putRawProbe?.('octo/demo', '（GitHub 匿名接口限流了，暂时读不到源码。先按 README 和用户贴出的内容回答，并说明这次没看到源码。）', now);
   assert.match((await repoCache.getRawProbe?.('octo/demo', now)) ?? '', /限流/);
   await searchCorpus(sql, '夹夹检索测试标题', 'all');
+  await searchCorpus(sql, '夹夹检索测试标题', 'all', { mode: 'fast' });
   await searchCorpus(sql, '夹夹', 'featured');
   await searchCorpus(sql, 'React 缓存', 'all');
   await searchCorpus(sql, '夹夹检索测试标题 缓存', 'featured');
-  await searchCorpus(sql, 'C#', 'featured');
+  await searchCorpus(sql, 'C#12', 'featured');
   await searchCorpus(sql, '工具结果落盘', 'featured');
+  await searchCorpus(sql, '缓存失效', 'featured');
   await searchCorpus(sql, '夹', 'featured');
   await contextCorpus(sql, [{ kind: 'entry', id: 'entry0001' }, { kind: 'qa', id: 'qa00000001' }], 'featured');
   await recentCorpus(sql, '2026-09-25', 'featured');
@@ -103,6 +105,9 @@ test('edge web-agent queries use an index, and none of them is a LIKE', async ()
   const scans = [...plans.values()].flatMap(p => p.steps.filter(s => /^SCAN /.test(s) && !/^SCAN CONSTANT ROW/.test(s) && !s.includes('VIRTUAL TABLE INDEX')).map(s => ({ sql: p.sql, step: s })));
   if (process.env.PRINT_PLANS) for (const p of plans.values()) console.log(`${p.sql}\n  ${p.steps.join('\n  ')}\n`);
   assert.deepEqual(scans, []);
+  for (const key of ['entries', 'qa', 'dfEntries', 'dfQa', 'shortEntries', 'shortQa', 'entriesById', 'qaById', 'recent'] as const) {
+    assert.ok(plans.has(SEARCH_SQL[key]), `SEARCH_SQL.${key} was not planned`);
+  }
   assert.ok([...plans.values()].some(p => p.steps.some(s => s.includes('VIRTUAL TABLE INDEX'))), 'FTS lookup did not use the trigram index');
   store.close();
 });

@@ -39,52 +39,29 @@ export function isSocialTurn(message: string): boolean {
   return s.length === 0;
 }
 
-/**
- * Token runs shared by FTS extraction and relevance grounding: CJK runs, standalone
- * single-letter tech symbols (`c++`, `c#`, `f#`, `g++`, `a+` — never `##`/`###` or `1+1`/`a+b`),
- * and other letter/digit runs.
- */
-const TECH_SYMBOL_SRC = String.raw`(?<![a-z0-9])[a-z](?:\+\+(?![a-z+#])|#(?![a-z+#])|\+(?![a-z0-9+#]))`;
-const QUERY_TOKEN_RE = new RegExp(`[\\u3400-\\u9fff]+|${TECH_SYMBOL_SRC}|[^\\s\\p{P}\\p{S}\\u3400-\\u9fff]+`, 'gu');
-const CLAUSE_RE = new RegExp(`(?:[\\u3400-\\u9fff]|${TECH_SYMBOL_SRC}|[^\\s\\p{P}\\p{S}\\u3400-\\u9fff])+`, 'gu');
-const TECH_SYMBOL_RE = new RegExp(TECH_SYMBOL_SRC, 'gu');
-const ASCII_TOKEN_RE = /^[a-z0-9+#]+$/;
-const ARITH_LEAD_RE = /^(?:(?:请问(?:一下|下)?|帮我|帮忙|麻烦|算一下|算下|算算|算|计算一下|计算下|计算|求一下|求下)\s*)+/u;
-const ARITH_TAIL_RE = /\s*(?:=\s*(?:\d+(?:\.\d+)?|多少|几)?|等于几|等于多少|是多少|等于什么)(?:\s*[呀啊哦呢吧嘛啦哇吗？?]*)$/u;
-const ARITH_EXPR_LOOSE = /^\(*\s*\d+(?:\.\d+)?(?:\s*[+\-*×÷/]\s*\(*\s*\d+(?:\.\d+)?\s*\)*)+$/u;
-const ARITH_EXPR_STRICT = /^\(*\s*\d+(?:\.\d+)?(?:\s*(?:[+*×÷]|\s+[-/]\s+)\s*\(*\s*\d+(?:\.\d+)?\s*\)*)+[？?]*$/u;
-const BARE_DATE_SPAN_RE = /^[\d年月日号]+$/u;
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Standalone letter-bound tech symbols (`c++`, `c#`, `f#`, `g++`, `a+`), normalizing trailing version digits (`c#12` → `c#`, `c++20` → `c++`). */
+export const TECH_SYMBOL_SRC = String.raw`(?<![a-z0-9&+#])[a-z](?:(?:\+\+|#)\d{0,2}(?![a-z0-9+#])|\+(?![a-z0-9+#]))`;
+const TECH_SYMBOL_EXACT = new RegExp(`^${TECH_SYMBOL_SRC}$`, 'u');
+const TOKEN_KEEP_RE = new RegExp(`${TECH_SYMBOL_SRC}|[^\\s\\p{P}\\p{S}\\p{C}]+`, 'gu');
+const CLAUSE_RE = new RegExp(`(?:${TECH_SYMBOL_SRC}|[^\\s\\p{P}\\p{S}\\p{C}])+`, 'gu');
+const ASCII_SHORT_OR_TECH = /^[a-z0-9+#]+$/;
 
-function isArithmeticQuery(normQuery: string): boolean {
-  const withoutLead = normQuery.replace(ARITH_LEAD_RE, '').trim();
-  if (!withoutLead) return false;
-  const lead = normQuery.slice(0, normQuery.length - withoutLead.length);
-  const hasCalcLead = /(?:算|计算|求)/.test(lead);
-  const stripped = withoutLead.replace(ARITH_TAIL_RE, '').trim();
-  const hasMathTail = stripped !== withoutLead;
-  if (hasCalcLead || hasMathTail) {
-    const body = stripped.replace(/\s*[呀啊哦呢吧嘛啦哇吗？?]+$/u, '').trim();
-    return ARITH_EXPR_LOOSE.test(body);
+/** Boundary-checked substring match for 2-char ASCII terms and tech symbols (zero RegExp allocations). */
+export function includesAsciiToken(hay: string, token: string): boolean {
+  const plus = token.endsWith('+') && !token.endsWith('++'), tech = token.endsWith('++') || token.endsWith('#');
+  const lead = tech || plus ? /[a-z0-9&+#]/ : /[a-z0-9]/;
+  const tail = plus ? /[a-z0-9&+#]/ : tech ? /[a-z+#]/ : /[a-z0-9]/;
+  for (let at = hay.indexOf(token); at !== -1; at = hay.indexOf(token, at + 1)) {
+    const prev = hay[at - 1], next = hay[at + token.length];
+    if ((!prev || !lead.test(prev)) && (!next || !tail.test(next))) return true;
   }
-  return ARITH_EXPR_STRICT.test(withoutLead);
+  return false;
 }
 
-/** Tokenize a query or corpus text while preserving letter-bound tech symbols (`c++`, `c#`, `f#`, `a+`). */
-export function queryTokens(raw: string): string[] {
-  const q = raw.trim().toLowerCase().normalize('NFKC');
-  if (!q) return [];
-  return q.match(QUERY_TOKEN_RE) ?? [];
-}
-
-/** Question words and conversational framing that must not count as topical overlap. Longest first. */
+/** Question words that must not count as topical overlap. Longest first. */
 const QUERY_FILLERS = [
-  '有什么建议', '什么建议', '大家在群里', '群里有没有', '群里讨论过', '群里提到过', '顺便问一下', '想请教一下', '想了解一下',
-  '大家讨论过', '大家有没有', '有没有人', '顺便问下', '请教一下', '想问一下', '想了解下', '群里聊过', '群里说过', '群里提过',
-  '大家聊过', '请问大家', '问下大家', '大家平时', '大家一般', '大家觉得',
-  '等于多少', '有什么', '怎么做', '为什么', '是不是', '有没有', '在群里', '讨论过', '提到过', '请问下', '问一下', '想问下', '想问问', '能不能', '群友们', '等于几', '是多少',
+  '有什么建议', '什么建议', '有什么', '怎么做', '为什么', '是不是', '有没有',
   '哪些', '哪个', '如何', '什么', '怎么', '建议', '请问', '一下', '可以', '是否', '怎样',
-  '聊过', '说过', '提过', '关于', '问下', '问问', '请教', '顺便', '能否', '帮我', '帮忙', '麻烦',
 ].sort((a, b) => b.length - a.length);
 
 /** Trailing asides. They are not the question, so they must not dilute a strong hit. Longest first. */
@@ -94,19 +71,12 @@ const ASIDES = [
   '想问一下', '想问问',
 ].sort((a, b) => b.length - a.length);
 
-/** Generic 2-char words excluded from multi-part grounding and from triggering supplemental scans on strong FTS queries. */
-export const GENERIC_SHORT_TOKENS = new Set([
-  '这个', '那个', '问题', '看看', '今天', '最近', '准备', '已经', '还是', '或者',
-  '但是', '因为', '所以', '就是', '不是', '没有', '应该', '需要', '知道', '觉得', '感觉', '真的',
-  '我们', '你们', '他们', '我的', '自己', '一起', '学习', '使用', '方法', '技巧', '经验',
-  '入门', '指南', '教程', '介绍', '基础', '实践', '实战', '总结', '汇总', '推荐', '项目', '个人',
-  '相关', '内容', '资料', '方案', '工具', '系统', '功能', '平时', '一般', '了解', '大家',
-]);
+const keepTokens = (raw: string) => (raw.trim().toLowerCase().normalize('NFKC').match(TOKEN_KEEP_RE) ?? []).map(t => TECH_SYMBOL_EXACT.test(t) ? t.replace(/\d+$/, '') : t).join('');
 
-/** Strip separators (keeping standalone tech symbols), question fillers, and trailing asides/particles. */
+/** Strip separators (keeping standalone tech symbols), question fillers, and trailing asides. */
 export function querySkeleton(query: string): string {
-  let s = queryTokens(query).join('');
-  for (let i = 0; i < 16 && s; i++) {
+  let s = keepTokens(query);
+  for (let i = 0; i < 12 && s; i++) {
     const filler = QUERY_FILLERS.find(f => s.includes(f));
     if (!filler) break;
     s = s.replace(filler, '');
@@ -116,7 +86,6 @@ export function querySkeleton(query: string): string {
     if (!aside) break;
     s = s.slice(0, -aside.length);
   }
-  if ([...s].length > 2) s = s.replace(/[呀啊哦呢吧嘛啦哇吗]+$/u, '');
   return s;
 }
 
@@ -127,111 +96,34 @@ export function querySkeleton(query: string): string {
  */
 const MIN_TOPIC_CHARS = 4;
 
-function tokenMatchesText(hay: string, normText: string, token: string): boolean {
-  if (ASCII_TOKEN_RE.test(token) && ([...token].length <= 3 || /[+#]$/.test(token))) {
-    const tail = token.endsWith('++') || token.endsWith('#') ? '(?![a-z+#])' : token.endsWith('+') ? '(?![a-z0-9+#])' : '(?![a-z0-9])';
-    return new RegExp(`(?<![a-z0-9])${escapeRe(token)}${tail}`).test(normText);
-  }
-  if (token.endsWith('+') && !token.endsWith('++')) {
-    for (let at = hay.indexOf(token); at !== -1; at = hay.indexOf(token, at + 1)) {
-      if (hay[at + token.length] !== '+') return true;
-    }
-    return false;
-  }
-  return hay.includes(token);
-}
-
-function spanCoverage(chars: readonly string[], hay: string, normText: string, minSpan: number): { matched: number; maxSpan: number } {
-  const used = new Uint8Array(chars.length);
-  let matched = 0;
-  let maxSpan = 0;
-  for (let n = chars.length; n >= minSpan; n--) {
-    for (let i = 0; i + n <= chars.length; i++) {
-      let overlap = false;
-      for (let k = i; k < i + n; k++) if (used[k]) { overlap = true; break; }
-      if (overlap) continue;
-      const sub = chars.slice(i, i + n).join('');
-      if (n < chars.length && BARE_DATE_SPAN_RE.test(sub)) continue;
-      if (tokenMatchesText(hay, normText, sub)) {
-        for (let k = i; k < i + n; k++) used[k] = 1;
-        matched += n;
-        if (n > maxSpan) maxSpan = n;
-        i += n - 1;
-      }
-    }
-  }
-  return { matched, maxSpan };
-}
-
-function clauseScore(query: string, hay: string, normText: string): number {
+function clauseScore(query: string, normText: string, hay: string): number {
   const chars = [...querySkeleton(query)].slice(0, 80);
-  if (chars.length < 2) return 0;
-  if (!hay) return 0;
+  if (chars.length < 2 || !hay) return 0;
+  const whole = chars.join('');
   if (chars.length < MIN_TOPIC_CHARS) {
-    return tokenMatchesText(hay, normText, chars.join('')) ? 1 : 0;
+    return ASCII_SHORT_OR_TECH.test(whole) && (chars.length <= 2 || /[+#]$/.test(whole))
+      ? (includesAsciiToken(normText, whole) ? 1 : 0)
+      : (hay.includes(whole) ? 1 : 0);
   }
-  const strict = spanCoverage(chars, hay, normText, MIN_TOPIC_CHARS);
-  if (strict.matched > 0) return strict.matched / chars.length;
-  // Compact 5–8 char compounds split by 1–2 chars (e.g. 「上下文压缩」 vs 「上下文自动压缩」):
-  // require a >=3-char anchor (matching FTS5 trigram) and >=70% coverage across >=5 chars.
-  if (chars.length >= 5 && chars.length <= 8) {
-    const split = spanCoverage(chars, hay, normText, 2);
-    if (split.maxSpan >= 3 && split.matched >= 5 && split.matched / chars.length >= 0.7) {
-      return split.matched / chars.length;
-    }
+  for (let n = chars.length; n >= MIN_TOPIC_CHARS; n--) {
+    for (let i = 0; i + n <= chars.length; i++) if (hay.includes(chars.slice(i, i + n).join(''))) return n / chars.length;
   }
   return 0;
 }
 
 /**
- * Best overlap of one clause of the question with `text`. Clauses split on separators while
- * keeping letter-bound tech symbols (`c++`, `c#`, `f#`, `a+`); fillers, conversational framing,
- * and trailing asides are removed first so verbose questions still ground their core topics.
+ * Best overlap of one clause of the question with `text`. Clauses split on punctuation while
+ * preserving standalone tech symbols (`C++`/`C#`); fillers and trailing asides are removed first.
  */
 export function sourceRelevance(query: string, text: string): number {
   const normQuery = query.trim().toLowerCase().normalize('NFKC');
-  if (!normQuery || isSocialTurn(normQuery) || isArithmeticQuery(normQuery)) return 0;
-  const normText = text.toLowerCase().normalize('NFKC');
-  const hay = queryTokens(normText).join('');
+  if (!normQuery || isSocialTurn(normQuery)) return 0;
+  const normText = text.toLowerCase().normalize('NFKC'), hay = keepTokens(normText);
   if (!hay) return 0;
   const clauses = normQuery.match(CLAUSE_RE) ?? [];
   const pieces = clauses.length ? clauses : [normQuery];
-  const skeletons = pieces.map(part => querySkeleton(part));
-  const lengths = skeletons.map(s => [...s].length);
-  const long = pieces.filter((_, i) => lengths[i]! >= MIN_TOPIC_CHARS);
-  const techSymbols = normQuery.match(TECH_SYMBOL_RE) ?? [];
-  const techMatched = techSymbols.length > 0 && techSymbols.some(sym => tokenMatchesText(hay, normText, sym));
-  const pool = long.length
-    ? long
-    : pieces.length >= 2
-      ? pieces.filter((part, i) => !isSocialTurn(part) && !GENERIC_SHORT_TOKENS.has(skeletons[i]!))
-      : pieces;
-  let best = 0;
-  if (long.length || techSymbols.length === 0 || techMatched) {
-    for (const part of pool) best = Math.max(best, clauseScore(part, hay, normText));
-  }
-  if (best < MIN_SOURCE_RELEVANCE && techMatched) best = Math.max(best, MIN_SOURCE_RELEVANCE);
-  if (best < MIN_SOURCE_RELEVANCE && pieces.length >= 2) {
-    const seen = new Set<string>();
-    let matchedTokens = 0;
-    let matchedChars = 0;
-    let hasSpecific = false;
-    for (const part of pieces) {
-      if (isSocialTurn(part)) continue;
-      for (const token of queryTokens(querySkeleton(part))) {
-        const len = [...token].length;
-        if (len < 2 || seen.has(token) || GENERIC_SHORT_TOKENS.has(token)) continue;
-        seen.add(token);
-        if (tokenMatchesText(hay, normText, token)) {
-          matchedTokens++;
-          matchedChars += len;
-          if (!/^\d+$/.test(token)) hasSpecific = true;
-        }
-      }
-    }
-    if (hasSpecific && matchedTokens >= 2 && matchedChars >= MIN_TOPIC_CHARS) best = Math.max(best, MIN_SOURCE_RELEVANCE);
-  }
-  return best;
+  const long = pieces.filter(part => [...querySkeleton(part)].length >= MIN_TOPIC_CHARS);
+  return Math.max(0, ...(long.length ? long : pieces).map(part => clauseScore(part, normText, hay)));
 }
 
 export interface CiteHit {
@@ -577,6 +469,7 @@ const BRACKETED = String.raw`[\[(（【]\s*citation\s*[:：][^\]\)）】\n]*[\]\
 const CODE = '\\u0060{3}[\\s\\S]*?(?:\\u0060{3}|$)|\\u0060[^\\u0060\\n]*(?:\\u0060|$)';
 const markerPattern = (bare: string) => new RegExp(String.raw`(${CODE})|([ \t]*)(${BRACKETED}|${bare})((?:[ \t]*[,，、;；.。!！?？])?)`, 'giu');
 const CITATION_MARKER = markerPattern(BARE);
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Bare markers limited to this turn's own sources: their id (`e:<id>`, `q:<id>` or the bare id) or 《title》. */
 function sourceMarker(sources: readonly { citeId: string; title: string }[]): RegExp {

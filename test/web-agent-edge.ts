@@ -1167,7 +1167,60 @@ test('answer sources list one concrete question and distinguish short titles (#1
   assert.equal(fromSearch[0]?.url, '/qa/8ff63f48-metabot');
 });
 
-test('#22: searchCorpus supports multi-term bm25, tail-safe long queries, mixed short-term boost, Latin boundaries, and visitor isolation', async () => {
+test('#22: unified DF/IDF + relative bm25 search, minimal tokenizer, tiny-corpus edge cases, and N=303 decoupling', async () => {
+  const { tokenizeQuery } = await import('../src/web-agent/edge-search.js');
+
+  // 1. Minimal zero-wordlist tokenizer boundaries.
+  assert.deepEqual(tokenizeQuery('C#12').map(r => [r.raw, r.kind]), [['c#', 'short']]);
+  assert.deepEqual(tokenizeQuery('C++20').map(r => [r.raw, r.kind]), [['c++', 'fts']]);
+  assert.deepEqual(tokenizeQuery('C++ C# F# G++ A+').map(r => [r.raw, r.kind]), [
+    ['c++', 'fts'], ['c#', 'short'], ['f#', 'short'], ['g++', 'fts'], ['a+', 'short'],
+  ]);
+  assert.deepEqual(tokenizeQuery('Q&A+讨论').map(r => [r.raw, r.kind]), [['q&a', 'fts'], ['讨论', 'short']]);
+  assert.deepEqual(tokenizeQuery('## 教育背景\n### 项目经历').map(r => [r.raw, r.kind]), [['教育背景', 'fts'], ['项目经历', 'fts']]);
+  assert.deepEqual(tokenizeQuery('### +++ a+b x+1'), []);
+  assert.deepEqual(tokenizeQuery('React+Vue AI+教育').map(r => [r.raw, r.kind]), [
+    ['react', 'fts'], ['vue', 'fts'], ['ai', 'short'], ['教育', 'short'],
+  ]);
+  assert.deepEqual(tokenizeQuery('2026-11 周报').map(r => [r.raw, r.kind, !!r.numeric]), [
+    ['2026', 'fts', true], ['周报', 'short', false],
+  ]);
+  assert.deepEqual(tokenizeQuery('1+1等于几').map(r => [r.raw, r.kind]), [['1+1', 'oov'], ['等于几', 'fts']]);
+  assert.deepEqual(tokenizeQuery('2*3').map(r => [r.raw, r.kind]), [['2*3', 'oov']]);
+  assert.deepEqual(tokenizeQuery('工具结果落盘')[0]?.trigrams, ['工具结', '具结果', '结果落', '果落盘']);
+  assert.deepEqual(tokenizeQuery('缓存失效')[0]?.halves, ['缓存', '失效']);
+
+  // 2. Tiny corpora (N = 0, N = 1, N = 4): C#12 eviction regression & #1461 Zorbly miss on N = 4.
+  {
+    const emptyDb = openMigratedDb();
+    assert.deepEqual(await searchCorpus(d1Sql(fakeD1(emptyDb)), '缓存', 'all'), { entries: [], qa: [] });
+    emptyDb.close();
+
+    const tinyDb = openMigratedDb();
+    const tinySql = d1Sql(fakeD1(tinyDb));
+    const put = (id: string, title: string, conclusion: string, ts: string) => {
+      tinyDb.prepare(`INSERT INTO entries (id, title, conclusion, points, type, as_of, may_expire, status, featured, created_at, updated_at) VALUES (?,?,?,'[]','method','2026-10-02',0,'published',1,?,?)`)
+        .run(id, title, conclusion, ts, ts);
+      tinyDb.prepare('INSERT INTO entries_fts (entry_id, body) VALUES (?,?)').run(id, `${title}\n${conclusion}`);
+    };
+    put('entry-csharp', 'C# 与 Unity 工程实践', 'C# 异步编程与 Unity 脚本说明。', '2026-10-01T00:00:00.000Z');
+    // N = 1
+    assert.deepEqual((await searchCorpus(tinySql, 'Unity', 'featured')).entries.map(e => e.id), ['entry-csharp']);
+    assert.deepEqual((await searchCorpus(tinySql, 'C#', 'featured', { mode: 'fast' })).entries.map(e => e.id), ['entry-csharp']);
+    // N = 4: 3 newer '12' entries + product-intro distractors
+    put('entry-12-a', '12月技术周报', '12月产品介绍复盘汇总。', '2026-10-02T00:00:00.000Z');
+    put('entry-12-b', '12条架构规范', '这个产品的产品介绍模板说明。', '2026-10-03T00:00:00.000Z');
+    put('entry-12-c', '12个排查技巧', '常规排查技巧整理。', '2026-10-04T00:00:00.000Z');
+    assert.deepEqual((await searchCorpus(tinySql, 'C#12', 'featured')).entries.map(e => e.id), ['entry-csharp']);
+    assert.deepEqual((await searchCorpus(tinySql, 'C#12', 'featured', { mode: 'fast' })).entries.map(e => e.id), ['entry-csharp']);
+    for (const miss of ['Zorbly', 'Zorbly 产品介绍', MISS_Q]) {
+      assert.deepEqual(await searchCorpus(tinySql, miss, 'featured'), { entries: [], qa: [] }, `N=4 tool(${miss})`);
+      assert.deepEqual(await searchCorpus(tinySql, miss, 'featured', { mode: 'fast' }), { entries: [], qa: [] }, `N=4 fast(${miss})`);
+    }
+    tinyDb.close();
+  }
+
+  // 3. Positive & negative tool/fast matrix with visitor vs account scope isolation.
   const { store, sql } = open();
   const addEntry = (id: string, title: string, conclusion: string, featured: number, ts: string) => {
     store.db.prepare(`INSERT INTO entries (id, title, conclusion, points, type, as_of, may_expire, status, featured, created_at, updated_at) VALUES (?,?,?,'[]','method','2026-10-02',0,'published',?,?,?)`)
@@ -1184,221 +1237,202 @@ test('#22: searchCorpus supports multi-term bm25, tail-safe long queries, mixed 
   addEntry('entry-cache-priv', '仅登录可见的缓存调优', '登录账号才可见的缓存方案。', 0, '2026-10-15T04:00:00.000Z');
   addEntry('entry-blog-weak', '前端工程化随笔', '聊聊静态站点前端构建体验。', 1, '2026-10-15T01:00:00.000Z');
   addEntry('entry-blog-best', '个人博客前端框架推荐', '个人博客前端推荐 Astro 与简洁静态主题。', 1, '2026-10-15T02:00:00.000Z');
-  addEntry('entry-ctx-tail', 'Agent 上下文压缩实战', '长对话上下文压缩时保留工具结论。', 1, '2026-10-15T05:00:00.000Z');
+  addEntry('entry-ctx-split', '长对话上下文自动压缩策略', '超长对话触发上下文自动压缩与摘要。', 1, '2026-10-15T05:00:00.000Z');
+  addEntry('entry-ctx-len', '上下文长度限制说明', '模型最大上下文窗口长度限制与截断。', 1, '2026-10-15T05:05:00.000Z');
   addEntry('entry-react-setup', 'React 项目脚手架配置', 'React 初始化与 React 构建配置步骤。', 1, '2026-10-15T06:00:00.000Z');
   addEntry('entry-react-cache', 'React 缓存策略实践', 'React 页面数据缓存与失效处理。', 1, '2026-10-15T07:00:00.000Z');
   addEntry('entry-email-noise', 'Email detail main settings', 'Handle email delivery detail in main handler.', 1, '2026-10-15T08:00:00.000Z');
   addEntry('entry-ai-real', 'AI 应用工程实践', '构建可靠 AI Agent 的关键要点。', 1, '2026-10-15T09:00:00.000Z');
-  addQa('qa-cache-pub', '缓存击穿怎么处理', '给热点 key 加互斥锁或逻辑过期。', 1, '2026-10-05');
-  addQa('qa-cache-priv', '仅登录可见的缓存排查记录', '账号可见的内部缓存排查步骤。', 0, '2026-10-06');
-
-  // 1. Two-char recall + BOTH entries.featured AND public_qa.visitor isolation.
-  const visitorShort = await searchCorpus(sql, '缓存', 'featured');
-  assert.equal(visitorShort.entries.some(e => e.id === 'entry-cache-pub'), true);
-  assert.equal(visitorShort.entries.some(e => e.id === 'entry-cache-priv'), false);
-  assert.equal(visitorShort.qa.some(q => q.id === 'qa-cache-pub'), true);
-  assert.equal(visitorShort.qa.some(q => q.id === 'qa-cache-priv'), false);
-
-  const accountShort = await searchCorpus(sql, '缓存', 'all');
-  assert.equal(accountShort.entries.some(e => e.id === 'entry-cache-priv'), true);
-  assert.equal(accountShort.qa.some(q => q.id === 'qa-cache-priv'), true);
-
-  // 2. Two-char Latin word boundaries: "ai" hits "AI 应用工程实践", never "email/detail/main".
-  const aiHits = await searchCorpus(sql, 'ai', 'featured');
-  assert.equal(aiHits.entries.some(e => e.id === 'entry-ai-real'), true);
-  assert.equal(aiHits.entries.some(e => e.id === 'entry-email-noise'), false);
-
-  // 3. Long conversational Chinese queries keep tail keywords and rank multi-term hits first via bm25.
-  assert.equal((await searchCorpus(sql, '群里有没有关于个人博客的前端推荐呀', 'featured')).entries[0]?.id, 'entry-blog-best');
-  assert.equal((await searchCorpus(sql, '请问一下大家在群里有没有讨论过如何优化上下文压缩', 'featured')).entries[0]?.id, 'entry-ctx-tail');
-  // Multi-clause verbose Chinese query shares the 24-phrase budget so the second clause keeps its tail trigrams.
-  const { ftsTerms } = await import('../src/web-agent/edge-search.js');
-  const multiClause = ftsTerms('请问一下大家在群里有没有讨论过如何排查线上数据库连接池耗尽，顺便问下长对话上下文压缩');
-  assert.ok(multiClause.phrases.length <= 24);
-  assert.ok(multiClause.phrases.some(p => p.includes('上下文') || p.includes('文压缩')), `second clause starved: ${multiClause.phrases.join(', ')}`);
-  assert.equal((await searchCorpus(sql, '请问一下大家在群里有没有讨论过如何排查线上数据库连接池耗尽，顺便问下长对话上下文压缩', 'featured')).entries[0]?.id, 'entry-ctx-tail');
-
-  // 4. Mixed long + short query boosts entries matching both "React" and "缓存".
-  assert.equal((await searchCorpus(sql, 'React 缓存', 'featured')).entries[0]?.id, 'entry-react-cache');
-
-  // 5. Regex boundaries: keep letter-bound tech symbols (C++, C#, F#, A+), reject Markdown hashes and arithmetic.
-  assert.deepEqual(ftsTerms('## 教育背景\n### 项目经历'), {
-    strict: ['教育背景', '项目经历'],
-    phrases: ['教育背景', '项目经历'],
-    short: [],
-  });
-  assert.deepEqual(ftsTerms('1+1等于几'), { strict: ['等于几'], phrases: ['等于几'], short: [] });
-  assert.deepEqual(ftsTerms('1+1'), { strict: [], phrases: [], short: [] });
-  assert.deepEqual(ftsTerms('### +++ a+b x+1'), { strict: [], phrases: [], short: [] });
-  assert.deepEqual(ftsTerms('React+Vue AI+教育'), {
-    strict: ['react', 'vue'],
-    phrases: ['react', 'vue'],
-    short: ['ai', '教育'],
-  });
-  assert.deepEqual(ftsTerms('C++ C# F# A+'), {
-    strict: ['c++'],
-    phrases: ['c++'],
-    short: ['c#', 'f#', 'a+'],
-  });
-  assert.deepEqual(ftsTerms('学C#还是C++20'), {
-    strict: ['c++'],
-    phrases: ['c++'],
-    short: ['c#', '还是', '20'],
-  });
-  assert.deepEqual(ftsTerms('C#12'), { strict: [], phrases: [], short: ['c#', '12'] });
-  assert.deepEqual(ftsTerms('你好'), { strict: [], phrases: [], short: [] });
-  assert.deepEqual(ftsTerms('怎么 用 Docker'), { strict: ['docker'], phrases: ['docker'], short: [] });
-  assert.ok(ftsTerms('请问 大家 平时 怎么 学习 测开 面经').short.includes('测开'));
-  assert.ok(ftsTerms('请问 大家 平时 怎么 学习 测开 面经').short.includes('面经'));
-  const over32 = ftsTerms('不好意思打扰一下请问大家在群里有没有讨论过关于个人博客的前端框架推荐呀');
-  assert.ok(over32.phrases.some(p => p.includes('推荐')), `>32-char CJK tail truncated: ${over32.phrases.join(', ')}`);
-
-  // 6. End-to-end grounding via prepareRetrieval() and visibleHits() for long conversational queries and C#/C++.
-  addEntry('entry-csharp', 'C# 与 Unity 工程实践', 'C# 异步编程与 Unity 脚本架构说明。', 1, '2026-10-15T10:00:00.000Z');
-  addEntry('entry-cpp', 'C++ 内存管理与智能指针', 'C++ RAII 与 unique_ptr 实战。', 1, '2026-10-15T10:05:00.000Z');
+  addEntry('entry-csharp', 'C# 与 Unity 工程实践', 'C#12 异步编程与 Unity 脚本架构说明。', 1, '2026-10-15T10:00:00.000Z');
+  addEntry('entry-cpp', 'C++ 内存管理与智能指针', 'C++20 RAII 与 unique_ptr 实战。', 1, '2026-10-15T10:05:00.000Z');
+  addEntry('entry-cpp-bad', 'abc++ 与 c+++ 词法分析边界', '词法器如何区分 abc++ 和 c+++ 运算符，abc++ 示例。', 1, '2026-10-15T10:06:00.000Z');
   addEntry('entry-c-lang', 'C 语言指针详解', 'C 语言内存布局与结构体对齐。', 1, '2026-10-15T10:10:00.000Z');
   addEntry('entry-md-noise', '## Markdown 语法教程', '使用 ## 和 ### 编写标题，以及 1+1>2 团队协作。', 1, '2026-10-15T10:15:00.000Z');
-  addEntry('entry-framing-noise', '大家在群里讨论过如何配置数据库', '关于数据库主从复制配置说明。', 1, '2026-10-15T10:20:00.000Z');
-  addEntry('entry-can-do', '这个工具能做很多事', '日常自动化脚本可以能做批处理。', 1, '2026-10-15T10:25:00.000Z');
   addEntry('entry-date-noise', '2026年10月20日总结', '10月20日团队复盘，等于几道思考题。', 1, '2026-10-15T10:30:00.000Z');
   addEntry('entry-hello-noise', '新手欢迎', '你好，欢迎加入技术交流群，谢谢支持。', 1, '2026-10-15T10:32:00.000Z');
-  addQa('qa-hello-noise', '你好，请问怎么配置环境', '先安装 Node 24。', 1, '2026-10-07');
-
-  for (const [query, expectedId, forbiddenId] of [
-    ['群里有没有关于个人博客的前端推荐呀', 'entry-blog-best', 'entry-blog-weak'],
-    ['请问一下大家在群里有没有讨论过如何优化上下文压缩', 'entry-ctx-tail', 'entry-framing-noise'],
-    ['C#', 'entry-csharp', 'entry-c-lang'],
-    ['C++', 'entry-cpp', 'entry-c-lang'],
-    ['群里有没有关于C#的推荐呀', 'entry-csharp', 'entry-c-lang'],
-    ['请问一下大家在群里有没有聊过C#', 'entry-csharp', 'entry-framing-noise'],
-  ] as const) {
-    const raw = await searchCorpus(sql, query, 'featured');
-    const vis = visibleHits(query, raw);
-    const prep = await prepareRetrieval(sql, query, 'featured');
-    assert.equal(vis.entries[0]?.id, expectedId, `visibleHits(${query})`);
-    assert.equal(vis.entries.some(e => e.id === forbiddenId), false, `visibleHits(${query}) should drop ${forbiddenId}`);
-    assert.equal(prep.sources.some(s => s.citeId === `e:${expectedId}`), true, `prepareRetrieval(${query})`);
-    assert.equal(prep.sources.some(s => s.citeId === `e:${forbiddenId}`), false, `prepareRetrieval(${query}) should drop ${forbiddenId}`);
-    assert.ok(prep.block.includes(`【e:${expectedId}】`), `grounding block includes ${expectedId}`);
-  }
-
-  // Real edgeChat turn injects grounded pre-retrieval block for long conversational query and C#.
-  for (const [query, expectedId] of [
-    ['群里有没有关于个人博客的前端推荐呀', 'entry-blog-best'],
-    ['C#', 'entry-csharp'],
-  ] as const) {
-    let promptSeen = '';
-    const turn = await edgeChat({ userId: 'user-1' }, query, emit, new AbortController().signal, {
-      sql, limits: LIMITS, now: () => NOW,
-      ask: async input => { promptSeen = input.question; return { text: '好的。' }; },
-    });
-    assert.equal(turn.status, 'ok');
-    if (turn.status === 'ok') assert.ok(turn.retrieved >= 1, `edgeChat(${query}) retrieved >= 1`);
-    assert.ok(promptSeen.includes(`【e:${expectedId}】`), `edgeChat(${query}) prompt contains ${expectedId}`);
-  }
-
-  // Negative boundaries: social turns (even when corpus contains "你好"/"谢谢"), short chitchat, pure/conversational arithmetic, Markdown hashes, Latin & tech-symbol noise.
-  for (const noiseQuery of [
-    '你好', '谢谢', '你能做什么', '1+1', '1+1等于几', '请问 1+1 等于几', '1+1 等于几呀',
-    '帮我算 10+20 等于几', '10+20等于多少', '(1+2)*3等于几', '## 标题一\n### 小节二',
-  ]) {
-    const raw = await searchCorpus(sql, noiseQuery, 'featured');
-    const vis = visibleHits(noiseQuery, raw);
-    const prep = await prepareRetrieval(sql, noiseQuery, 'featured');
-    assert.deepEqual(vis, { entries: [], qa: [] }, `visibleHits(${noiseQuery}) must stay empty`);
-    assert.deepEqual(prep.sources, [], `prepareRetrieval(${noiseQuery}) must stay empty`);
-    assert.equal(prep.block, '', `prepareRetrieval(${noiseQuery}) block must stay empty`);
-  }
-  // Markdown resume headings do not match "## Markdown 语法教程" via "#" tokens (career miss block still has 0 sources).
-  const mdResumeRaw = await searchCorpus(sql, '## 教育背景\n### 项目经历', 'featured');
-  assert.deepEqual(visibleHits('## 教育背景\n### 项目经历', mdResumeRaw), { entries: [], qa: [] });
-  assert.deepEqual((await prepareRetrieval(sql, '## 教育背景\n### 项目经历', 'featured')).sources, []);
-  assert.equal(sourceRelevance('ai', 'Email detail main settings'), 0);
-  assert.equal(sourceRelevance('秋招简历投递有什么建议', '这里给你一些通用建议'), 0);
-  assert.equal(sourceRelevance('A+', 'A++ 语法说明'), 0);
-  assert.equal(sourceRelevance('C++ 指针', 'C 语言指针详解'), 0);
-  assert.equal(sourceRelevance('C# 面试', 'Java 面试题汇总'), 0);
-  assert.equal(sourceRelevance('大家电推荐', '电推荐测试'), 0);
-  assert.equal(sourceRelevance('我的 个人 项目 2026年11月 能上线吗', 'React 项目脚手架配置 (2026-11)'), 0);
-  assert.equal(sourceRelevance('我们 一起 学习 吧', '我们一起探讨后端架构学习经验'), 0);
-  assert.ok(sourceRelevance('我在写项目的时候遇到一个奇怪的报错想排查', '我在写项目的时候喜欢喝咖啡') < 0.5);
-  assert.ok(sourceRelevance('群友贡献度怎么算', '群友贡献度计算规则说明') >= 0.5);
-  assert.ok(sourceRelevance('2026-10-15', '2026-10-15 每日总结') >= 0.5);
-  assert.ok(sourceRelevance('404', 'HTTP 404 错误排查') >= 0.5);
-  assert.ok(sourceRelevance('C#', 'C#12 新特性总结') >= 0.5);
-  assert.equal(sourceRelevance('C#12', '12月周报汇总'), 0);
-
-  // 7. Mixed query fallback when FTS matches noise (all shortScore === 0 or weak/broad partial mention), keeping scope isolation and strong-FTS priority.
   addEntry('entry-prep-noise', '秋招后端怎么准备', '后端校招算法与八股复习清单。', 1, '2026-10-15T11:00:00.000Z');
   addEntry('entry-qa-dev-pub', '测开面经汇总', '测试开发（测开）常见面经与自动化框架题。', 1, '2026-10-15T11:05:00.000Z');
   addEntry('entry-qa-dev-priv', '仅登录可见的测开面经内部版', '测开面经补充记录。', 0, '2026-10-15T11:10:00.000Z');
-  addQa('qa-prep-noise', '后端校招怎么准备', '先刷高频题再复盘项目。', 1, '2026-10-08');
-  addQa('qa-dev-pub', '测开面经怎么刷', '整理测开常见面经与用例设计。', 1, '2026-10-09');
-  addQa('qa-dev-priv', '内部测开面经整理', '仅登录可见的测开面经细节。', 0, '2026-10-10');
-
-  const mixedQaDevVisitor = await searchCorpus(sql, '怎么准备 测开 面经', 'featured');
-  assert.equal(mixedQaDevVisitor.entries[0]?.id, 'entry-qa-dev-pub');
-  assert.equal(mixedQaDevVisitor.entries.some(e => e.id === 'entry-qa-dev-priv'), false);
-  assert.equal(mixedQaDevVisitor.qa[0]?.id, 'qa-dev-pub');
-  assert.equal(mixedQaDevVisitor.qa.some(q => q.id === 'qa-dev-priv'), false);
-  assert.deepEqual(visibleHits('怎么准备 测开 面经', mixedQaDevVisitor).entries.map(e => e.id), ['entry-qa-dev-pub']);
-  assert.equal((await prepareRetrieval(sql, '怎么准备 测开 面经', 'featured')).sources.some(s => s.citeId === 'e:entry-qa-dev-pub'), true);
-
-  // Incidental body mention inside a weak/broad FTS noise hit must not shadow title-matching 2-char hits.
-  addEntry('entry-prep-body-mian', '校招通用怎么准备', '刷题计划，末尾顺带提一句面经。', 1, '2026-10-15T11:12:00.000Z');
-  addEntry('entry-framing-body-cs', '大家在群里聊过 Java 架构', '主要讲 Java，顺便提了一句 C#。', 1, '2026-10-15T11:13:00.000Z');
-  assert.equal((await searchCorpus(sql, '怎么准备 测开 面经', 'featured')).entries[0]?.id, 'entry-qa-dev-pub');
-  assert.equal((await searchCorpus(sql, '请问一下大家在群里有没有聊过C#', 'featured')).entries[0]?.id, 'entry-csharp');
-
   addEntry('entry-2026-noise', '2026年技术规划', '2026年基础架构演进计划。', 1, '2026-10-15T11:15:00.000Z');
   addEntry('entry-weekly-11', '11月周报汇总', '社区11月周报核心讨论归档。', 1, '2026-10-15T11:20:00.000Z');
-  for (const weeklyQuery of ['reports weekly 周报 2026年11月', '2026年11月 周报']) {
-    const mixedWeekly = await searchCorpus(sql, weeklyQuery, 'featured');
-    assert.equal(mixedWeekly.entries[0]?.id, 'entry-weekly-11', `searchCorpus(${weeklyQuery})`);
-    assert.deepEqual(visibleHits(weeklyQuery, mixedWeekly).entries.map(e => e.id), ['entry-weekly-11'], `visibleHits(${weeklyQuery}) must drop bare-year/wrong-month noise`);
-    const weeklyPrep = await prepareRetrieval(sql, weeklyQuery, 'featured');
-    assert.deepEqual(weeklyPrep.sources.map(s => s.citeId), ['e:entry-weekly-11'], `prepareRetrieval(${weeklyQuery})`);
-  }
-
-  // Strong specific FTS term + generic 2-char words keeps only the FTS hit instead of being hijacked by unrelated short hits.
   addEntry('entry-ts-types', 'TypeScript 类型系统详解', 'TypeScript 条件类型与 infer 推导。', 1, '2026-10-15T11:25:00.000Z');
   addEntry('entry-intro-1', 'Python 入门指南', 'Python 基础入门指南教程。', 1, '2026-10-15T11:30:00.000Z');
   addEntry('entry-intro-2', 'Rust 入门指南', 'Rust 所有权入门指南步骤。', 1, '2026-10-15T11:35:00.000Z');
   addEntry('entry-intro-3', 'Go 入门手册', 'Go 并发编程入门。', 1, '2026-10-15T11:40:00.000Z');
   addEntry('entry-docker-net', 'Docker 容器网络最佳实践', '生产环境容器编排说明。', 1, '2026-10-15T11:42:00.000Z');
-  addEntry('entry-how-vim', '怎么配置 Vim', '怎么用插件管理 Vim。', 1, '2026-10-15T11:43:00.000Z');
-  for (const tsQuery of ['TypeScript 入门', 'TypeScript 入门 指南']) {
-    const tsIntro = await searchCorpus(sql, tsQuery, 'featured');
-    assert.deepEqual(tsIntro.entries.map(e => e.id), ['entry-ts-types'], `searchCorpus(${tsQuery})`);
-    assert.deepEqual(visibleHits(tsQuery, tsIntro).entries.map(e => e.id), ['entry-ts-types'], `visibleHits(${tsQuery})`);
-  }
-  assert.deepEqual((await searchCorpus(sql, '怎么 用 Docker', 'featured')).entries.map(e => e.id), ['entry-docker-net']);
-
-  // 8. 5–6 char CJK compound terms fall back to trigram OR when exact match is absent, without diluting exact hits.
-  for (const compound of ['工具结果落盘', '工具结果截断', '个人画像编辑', '值得看的讨论', '历史报错锚定', '产品设计流程', '上下文压缩']) {
-    const terms = ftsTerms(compound);
-    assert.deepEqual(terms.strict, [compound]);
-    assert.ok(terms.phrases.length > 1, `${compound} should emit 3-gram OR fallback phrases`);
-  }
+  addEntry('entry-memcached', 'Memcached 内存分配机制', 'Memcached slab 分配与淘汰策略。', 1, '2026-10-15T11:44:00.000Z');
+  addEntry('entry-tool-rec', '开发效率工具推荐清单', '整理几款常用的命令行工具推荐。', 1, '2026-10-15T11:46:00.000Z');
+  addEntry('entry-sys-plan', '分布式系统方案设计', '高可用系统架构方案选型对比。', 1, '2026-10-15T11:48:00.000Z');
   addEntry('entry-tool-spill', '工具结果如何落盘保存', '大体积工具结果自动落盘与清理策略。', 1, '2026-10-15T12:00:00.000Z');
   addEntry('entry-profile-edit', '编辑个人画像的方法', '如何修改与清空个人画像事实。', 1, '2026-10-15T12:05:00.000Z');
   addEntry('entry-worth-split', '本周值得看群内讨论', '每周精选值得看群内技术讨论整理。', 1, '2026-10-15T12:06:00.000Z');
-  for (const [query, expectedId] of [
-    ['工具结果落盘', 'entry-tool-spill'],
-    ['个人画像编辑', 'entry-profile-edit'],
-    ['值得看的讨论', 'entry-worth-split'],
+  addEntry('entry-vec-search', '用向量来做语义检索', '将文档向量化后做语义检索加速。', 1, '2026-10-15T12:08:00.000Z');
+  addEntry('entry-fp-split', '数据库安装教程。另外前端渲染需要优化。', '这是两篇独立文章。', 1, '2026-10-15T12:09:00.000Z');
+  addEntry('entry-prod-intro', '开源产品介绍与对比', '如何写好这个产品的产品介绍文档。', 1, '2026-10-15T12:10:00.000Z');
+  addEntry('entry-aplus-noise', 'A++ 语法说明', '介绍 A++ 语言的宏展开。', 1, '2026-10-15T12:12:00.000Z');
+  addEntry('entry-404', 'HTTP 404 错误排查', '排查 404 路由配置问题。', 1, '2026-10-15T12:14:00.000Z');
+  addQa('qa-cache-pub', '缓存击穿怎么处理', '给热点 key 加互斥锁或逻辑过期。', 1, '2026-10-05');
+  addQa('qa-cache-priv', '仅登录可见的缓存排查记录', '账号可见的内部缓存排查步骤。', 0, '2026-10-06');
+  addQa('qa-hello-noise', '你好，请问怎么配置环境', '先安装 Node 24。', 1, '2026-10-07');
+  addQa('qa-prep-noise', '后端校招怎么准备', '先刷高频题再复盘项目。', 1, '2026-10-08');
+  addQa('qa-dev-pub', '测开面经怎么刷', '整理测开常见面经与用例设计。', 1, '2026-10-09');
+  addQa('qa-dev-priv', '内部测开面经整理', '仅登录可见的测开面经细节。', 0, '2026-10-10');
+
+  // Scope isolation on both FTS and bounded 2-char fallback (entries.featured + public_qa.visitor).
+  const visitorShort = await searchCorpus(sql, '缓存', 'featured');
+  assert.equal(visitorShort.entries.some(e => e.id === 'entry-cache-pub'), true);
+  assert.equal(visitorShort.entries.some(e => e.id === 'entry-cache-priv'), false);
+  assert.equal(visitorShort.qa.some(q => q.id === 'qa-cache-pub'), true);
+  assert.equal(visitorShort.qa.some(q => q.id === 'qa-cache-priv'), false);
+  const accountShort = await searchCorpus(sql, '缓存', 'all');
+  assert.equal(accountShort.entries.some(e => e.id === 'entry-cache-priv'), true);
+  assert.equal(accountShort.qa.some(q => q.id === 'qa-cache-priv'), true);
+
+  // Positive tool queries.
+  for (const [query, expectedId, forbiddenId] of [
+    ['C#', 'entry-csharp', 'entry-c-lang'],
+    ['C#12', 'entry-csharp', 'entry-c-lang'],
+    ['C++', 'entry-cpp', 'entry-cpp-bad'],
+    ['C++20', 'entry-cpp', 'entry-cpp-bad'],
+    ['ai', 'entry-ai-real', 'entry-email-noise'],
+    ['上下文压缩', 'entry-ctx-split', 'entry-ctx-len'],
+    ['工具结果落盘', 'entry-tool-spill', undefined],
+    ['个人画像编辑', 'entry-profile-edit', undefined],
+    ['值得看的讨论', 'entry-worth-split', undefined],
+    ['Docker 排障', 'entry-docker-net', undefined],
+    ['React 避坑', 'entry-react-setup', undefined],
+    ['React 缓存', 'entry-react-cache', 'entry-cache-pub'],
+    ['Memcached 缓存', 'entry-memcached', 'entry-cache-pub'],
+    ['TypeScript 入门 指南', 'entry-ts-types', 'entry-intro-1'],
+    ['工具 推荐', 'entry-tool-rec', undefined],
+    ['系统 方案', 'entry-sys-plan', undefined],
+    ['静态博客 推荐', 'entry-blog-best', 'entry-blog-weak'],
+    ['怎么准备 测开 面经', 'entry-qa-dev-pub', 'entry-qa-dev-priv'],
+    ['2026-11 周报', 'entry-weekly-11', 'entry-2026-noise'],
+    ['2026年11月 周报', 'entry-weekly-11', 'entry-2026-noise'],
+    ['404', 'entry-404', undefined],
+    ['缓存失效', 'entry-cache-pub', undefined],
+    ['向量检索', 'entry-vec-search', undefined],
   ] as const) {
     const found = await searchCorpus(sql, query, 'featured');
-    assert.equal(found.entries[0]?.id, expectedId, `searchCorpus(${query})`);
-    assert.equal(visibleHits(query, found).entries[0]?.id, expectedId, `visibleHits(${query})`);
-    assert.equal((await prepareRetrieval(sql, query, 'featured')).sources.some(s => s.citeId === `e:${expectedId}`), true, `prepareRetrieval(${query})`);
+    assert.equal(found.entries[0]?.id, expectedId, `searchCorpus(${query}) got ${found.entries.map(e => e.id).join(',')}`);
+    if (forbiddenId) assert.equal(found.entries.some(e => e.id === forbiddenId), false, `searchCorpus(${query}) must drop ${forbiddenId}`);
   }
-  // 5-char compound split into 3+2 morphemes still passes grounding, while partial 3-char-only overlap stays 0.
-  assert.ok(sourceRelevance('上下文压缩', '长对话的上下文自动压缩策略') >= 0.5);
-  assert.equal(sourceRelevance('上下文压缩', '上下文长度限制说明'), 0);
-  // Exact 5–6 char hit stays undiluted (strict AND succeeds, so partial trigram OR fallback does not run).
-  addEntry('entry-tool-spill-exact', '工具结果落盘设计', '严格匹配工具结果落盘条目。', 1, '2026-10-15T12:10:00.000Z');
+  assert.deepEqual((await searchCorpus(sql, 'TypeScript 入门 指南', 'featured')).entries.map(e => e.id), ['entry-ts-types']);
+  assert.equal((await searchCorpus(sql, '怎么准备 测开 面经', 'featured')).qa[0]?.id, 'qa-dev-pub');
+  assert.equal((await searchCorpus(sql, '怎么准备 测开 面经', 'featured')).qa.some(q => q.id === 'qa-dev-priv'), false);
+  // 4-char split-compound proximity check rejects cross-sentence false positive.
+  assert.deepEqual((await searchCorpus(sql, '数据优化', 'featured')).entries, []);
+  // Exact 6-char hit stays undiluted when strict AND matches.
+  addEntry('entry-tool-spill-exact', '工具结果落盘设计', '严格匹配工具结果落盘条目。', 1, '2026-10-15T12:20:00.000Z');
   assert.deepEqual((await searchCorpus(sql, '工具结果落盘', 'featured')).entries.map(e => e.id), ['entry-tool-spill-exact']);
 
+  // Negative & noise rejection (both tool & fast modes).
+  for (const noise of [
+    '你好', '谢谢', '1+1', '1+1等于几', '请问 1+1 等于几', '你知道 1+1 等于几吗', '(1+2)*3等于几',
+    '## 教育背景\n### 项目经历', 'Q&A+讨论', 'A+', 'Zorbly', 'Zorbly 产品介绍', MISS_Q,
+  ]) {
+    assert.deepEqual(await searchCorpus(sql, noise, 'featured'), { entries: [], qa: [] }, `tool(${noise}) must be empty`);
+    assert.deepEqual((await prepareRetrieval(sql, noise, 'featured')).sources, [], `prepareRetrieval(${noise}) must be empty`);
+  }
+  // Q&A+讨论 must also reject an actual A+ doc (never emits a+).
+  addEntry('entry-aplus-real', 'A+ 评分标准与讨论', '绩效 A+ 评分标准与讨论。', 1, '2026-10-15T12:25:00.000Z');
+  assert.deepEqual(await searchCorpus(sql, 'Q&A+讨论', 'featured'), { entries: [], qa: [] });
+  assert.equal((await searchCorpus(sql, 'A+', 'featured')).entries[0]?.id, 'entry-aplus-real');
+
+  // Legacy sourceRelevance compatibility checks (minimal tech-symbol & boundary retention).
+  assert.equal(sourceRelevance('你好', '你好欢迎'), 0);
+  assert.equal(sourceRelevance('ai', 'Email detail main settings'), 0);
+  assert.equal(sourceRelevance('秋招简历投递有什么建议', '这里给你一些通用建议'), 0);
+  assert.equal(sourceRelevance('A+', 'A++ 语法说明'), 0);
+  assert.equal(sourceRelevance('C++', 'abc++ 与 c+++'), 0);
+  assert.equal(sourceRelevance('C#12', '12月周报汇总'), 0);
+  assert.ok(sourceRelevance('C#', 'C#12 新特性总结') >= 0.5);
+  assert.ok(sourceRelevance('C++', 'C++20 协程实战') >= 0.5);
   store.close();
+
+  // 4. Realistic N = 303 filler-trigram flooding + edgeChat() Turn-0 vs public_knowledge_search decoupling.
+  {
+    const { store: bigStore, sql: bigSql } = open();
+    const put = (id: string, title: string, conclusion: string, ts: string) => {
+      bigStore.db.prepare(`INSERT INTO entries (id, title, conclusion, points, type, as_of, may_expire, status, featured, created_at, updated_at) VALUES (?,?,?,'[]','method','2026-10-02',0,'published',1,?,?)`)
+        .run(id, title, conclusion, ts, ts);
+      bigStore.db.prepare('INSERT INTO entries_fts (entry_id, body) VALUES (?,?)').run(id, `${title}\n${conclusion}`);
+    };
+    for (let i = 0; i < 30; i++) put(`frame-${i}`, `请问一下大家在群里有没有讨论过如何配置数据库 ${i}`, '关于数据库主从复制配置讨论与这个产品的产品介绍。', `2026-09-01T00:${String(i).padStart(2, '0')}:00.000Z`);
+    for (let i = 0; i < 271; i++) put(`bg-${i}`, `后端工程实践记录 ${i}`, `系统监控日志与常规开发流程笔记 ${i}。`, '2026-09-02T00:00:00.000Z');
+    put('ctx-target-1', 'Agent 上下文压缩实战', '长对话上下文压缩时保留工具结论。', '2026-10-15T10:00:00.000Z');
+    put('ctx-target-2', '长对话上下文压缩策略', '自动摘要与上下文压缩触发阈值。', '2026-10-15T10:05:00.000Z');
+
+    const verboseQ = '请问一下大家在群里有没有讨论过如何优化上下文压缩';
+    // Fast Turn-0 gate returns empty on verbose conversational question (no prompt poisoning).
+    const verbosePrep = await prepareRetrieval(bigSql, verboseQ, 'featured');
+    assert.deepEqual(verbosePrep.sources, []);
+    assert.equal(verbosePrep.block, '');
+    // Tool mode DF-pruned rarest-first OR ranks ctx targets #1 and #2 ahead of all 30 framing docs.
+    const verboseTool = await searchCorpus(bigSql, verboseQ, 'featured');
+    assert.ok(verboseTool.entries[0]?.id.startsWith('ctx-target-'), `verbose tool #1 got ${verboseTool.entries.map(e => e.id).join(',')}`);
+    assert.ok(verboseTool.entries[1]?.id.startsWith('ctx-target-'), `verbose tool #2 got ${verboseTool.entries.map(e => e.id).join(',')}`);
+    // Clean direct query hits BOTH fast Turn-0 and tool modes.
+    assert.ok((await prepareRetrieval(bigSql, '上下文压缩', 'featured')).sources.some(s => s.citeId === 'e:ctx-target-1'));
+    assert.ok((await searchCorpus(bigSql, '上下文压缩', 'featured')).entries.some(e => e.id === 'ctx-target-1'));
+    // #1461 Zorbly stays empty at N > 300 even with 30 product-intro distractors.
+    for (const miss of ['Zorbly 产品介绍', MISS_Q]) {
+      assert.deepEqual(await searchCorpus(bigSql, miss, 'featured'), { entries: [], qa: [] }, `N=303 tool(${miss})`);
+      assert.deepEqual((await prepareRetrieval(bigSql, miss, 'featured')).sources, [], `N=303 fast(${miss})`);
+    }
+
+    // edgeChat() end-to-end (A): direct technical query hits Turn-0 prepareRetrieval without needing a tool call.
+    let directPrompt = '';
+    const directTurn = await edgeChat({ userId: 'user-1' }, '上下文压缩', emit, new AbortController().signal, {
+      sql: bigSql, limits: LIMITS, now: () => NOW,
+      ask: async input => { directPrompt = input.question; return { text: '长对话上下文压缩时保留工具结论。\n【引用】e:ctx-target-1' }; },
+    });
+    assert.equal(directTurn.status, 'ok');
+    assert.match(directPrompt, /【e:ctx-target-1】/);
+    if (directTurn.status === 'ok') {
+      assert.ok(directTurn.retrieved >= 1);
+      assert.match(directTurn.text, /\/entries\?id=ctx-target-1/);
+    }
+
+    // edgeChat() end-to-end (B): verbose conversational query skips Turn-0, model calls public_knowledge_search (no visibleHits censorship), cites grounded hit.
+    for (const toolQuery of ['上下文压缩', verboseQ]) {
+      const faux = createFauxCore({ models: [{ id: 'scripted' }] });
+      faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('public_knowledge_search', { query: toolQuery }), { stopReason: 'toolUse' }),
+        () => fauxAssistantMessage(fauxText('长对话上下文压缩时保留工具结论。')),
+      ]);
+      let turn0Prompt = '';
+      const res = await edgeChat({ userId: 'user-1' }, verboseQ, emit, new AbortController().signal, {
+        sql: bigSql, limits: LIMITS, now: () => NOW,
+        ask: input => {
+          turn0Prompt = input.question;
+          return runAgentTurn({ ...input, streamFn: faux.streamSimple, model: faux.getModel() as any });
+        },
+      });
+      assert.equal(res.status, 'ok');
+      assert.doesNotMatch(turn0Prompt, /【公开检索 DATA/, `Turn-0 should stay clean for verbose query (${toolQuery})`);
+      if (res.status === 'ok') {
+        assert.equal(res.log?.kbMiss, false);
+        assert.ok(res.retrieved >= 1);
+        assert.match(res.text, /\/entries\?id=ctx-target-1/, `citation appended for toolQuery=${toolQuery}`);
+      }
+    }
+
+    // edgeChat() end-to-end (C): #1461 MISS_Q with 30 product-intro distractors still triggers kbMiss + web_search.
+    const { ask: missAsk, searched } = missTurn([
+      fauxAssistantMessage(fauxToolCall('public_knowledge_search', { query: 'Zorbly 产品介绍' }), { stopReason: 'toolUse' }),
+      fauxAssistantMessage(fauxToolCall('web_search', { query: 'Zorbly 产品介绍' }), { stopReason: 'toolUse' }),
+      () => fauxAssistantMessage(fauxText('站内没有 Zorbly 资料，网上介绍它是一款笔记工具。')),
+    ], { search: async () => '1. Zorbly 官网\n一款笔记工具\nhttps://zorbly.example' });
+    const missRes = await edgeChat({ userId: 'user-1' }, MISS_Q, emit, new AbortController().signal, {
+      sql: bigSql, limits: LIMITS, now: () => NOW, ask: missAsk,
+    });
+    assert.equal(missRes.status, 'ok');
+    assert.deepEqual(searched, ['Zorbly 产品介绍']);
+    assert.equal((missRes as { log: any }).log.kbMiss, true);
+    assert.equal((missRes as { log: any }).log.webSearched, true);
+
+    bigStore.close();
+  }
 });
