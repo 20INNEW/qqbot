@@ -40,7 +40,7 @@ export function isSocialTurn(message: string): boolean {
 }
 
 /** Standalone letter-bound tech symbols (`c++`, `c#`, `f#`, `g++`, `a+`), normalizing trailing version digits (`c#12` → `c#`, `c++20` → `c++`). */
-export const TECH_SYMBOL_SRC = String.raw`(?<![a-z0-9&+#])[a-z](?:(?:\+\+|#)\d{0,2}(?![a-z0-9+#])|\+(?![a-z0-9+#]))`;
+export const TECH_SYMBOL_SRC = String.raw`(?<![a-z0-9&+#])[a-z](?:(?:\+\+|#)\d{0,4}(?![a-z0-9+#])|\+(?![a-z0-9+#]))`;
 const TECH_SYMBOL_EXACT = new RegExp(`^${TECH_SYMBOL_SRC}$`, 'u');
 const TOKEN_KEEP_RE = new RegExp(`${TECH_SYMBOL_SRC}|[^\\s\\p{P}\\p{S}\\p{C}]+`, 'gu');
 const CLAUSE_RE = new RegExp(`(?:${TECH_SYMBOL_SRC}|[^\\s\\p{P}\\p{S}\\p{C}])+`, 'gu');
@@ -74,7 +74,7 @@ const ASIDES = [
 const keepTokens = (raw: string) => (raw.trim().toLowerCase().normalize('NFKC').match(TOKEN_KEEP_RE) ?? []).map(t => TECH_SYMBOL_EXACT.test(t) ? t.replace(/\d+$/, '') : t).join('');
 
 /** Strip separators (keeping standalone tech symbols), question fillers, and trailing asides. */
-export function querySkeleton(query: string): string {
+function querySkeleton(query: string): string {
   let s = keepTokens(query);
   for (let i = 0; i < 12 && s; i++) {
     const filler = QUERY_FILLERS.find(f => s.includes(f));

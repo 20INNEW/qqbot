@@ -14,11 +14,10 @@ import { MAX_SEARCH_SOURCES, TECH_SYMBOL_SRC, careerSearchTerms, citeIdFor, grou
  */
 const CJK = /[\u3400-\u9fff]{3,8}/g, ID = /^[\w-]{1,64}$/, CJK_ONLY = /^[\u3400-\u9fff]+$/, ASCII_WORD = /^[a-z0-9&+#]+$/, DIGITS_ONLY = /^\d+$/, TECH_TAIL = /[+#]$/;
 const DF_SLOTS = 24, OR_TERM_LIMIT = 8, FTS_CANDIDATES = 12, SHORT_ENTRY_CANDIDATES = 80, SHORT_QA_CANDIDATES = 120, HIT_LIMIT = 3, HALVES_MAX_GAP = 18;
-const ARITH_SRC = String.raw`(?:\(\s*)*\d+(?:\.\d+)?(?:\s*\))*(?:\s*(?:[+*×÷]|\s[-/]\s)\s*(?:\(\s*)*\d+(?:\.\d+)?(?:\s*\))*)+(?:\s*=\s*\d+(?:\.\d+)?)?`;
-const AMP_SRC = String.raw`(?<![a-z0-9])[a-z0-9]&[a-z0-9](?![a-z0-9])`;
-const RUN_RE = new RegExp(`${ARITH_SRC}|${AMP_SRC}|${TECH_SYMBOL_SRC}|[\\u3400-\\u9fff]+|[^\\s\\p{P}\\p{S}\\p{C}\\u3400-\\u9fff]+`, 'gu');
-const ARITH_EXACT = new RegExp(`^${ARITH_SRC}$`, 'u'), TECH_EXACT = new RegExp(`^${TECH_SYMBOL_SRC}$`, 'u');
-const MODE_GATE = { tool: { minCov: 0.35, minRel: 0.40 }, fast: { minCov: 0.55, minRel: 0.50 } } as const;
+const ARITH_SRC = String.raw`\d+(?:\.\d+)?(?:\s*(?:[+*×÷^%]|\s[-/]\s)\s*\d+(?:\.\d+)?)+(?:\s*=\s*\d+(?:\.\d+)?)?|\b\d{1,3}(?:\.\d+)?[-/]\d{1,3}(?:\.\d+)?(?:\s*=\s*\d*(?:\.\d+)?|(?=\s*[？?]))`;
+const AMP_SRC = String.raw`(?<![a-z0-9])[a-z0-9]{1,3}&[a-z0-9]{1,3}(?![a-z0-9])`;
+const RUN_RE = new RegExp(`(?<arith>${ARITH_SRC})|${AMP_SRC}|(?<tech>${TECH_SYMBOL_SRC})|[\\u3400-\\u9fff]+|[^\\s\\p{P}\\p{S}\\p{C}\\u3400-\\u9fff]+`, 'gu');
+const MODE_GATE = { tool: { minCov: 0.46, minRel: 0.40 }, fast: { minCov: 0.55, minRel: 0.50 } } as const;
 
 export interface EdgeHitEntry { id: string; title: string; conclusion: string; points: string[]; asOf: string; mayExpire: boolean; url?: string }
 export interface EdgeHitQa { id: string; question: string; answer: string; date: string; url?: string }
@@ -42,13 +41,15 @@ export function tokenizeQuery(query: string): QueryRun[] {
   if (!q) return [];
   const runs: QueryRun[] = [], seen = new Set<string>();
   const add = (run: QueryRun) => { if (!seen.has(run.raw)) { seen.add(run.raw); runs.push(run); } };
-  for (const [tok] of q.matchAll(RUN_RE)) {
-    if (ARITH_EXACT.test(tok)) { add({ raw: tok, kind: 'oov', weight: Math.max(2, tok.match(/\d+(?:\.\d+)?/g)?.length ?? 2) }); continue; }
-    if (TECH_EXACT.test(tok)) { const norm = tok.replace(/\d+$/, ''); add({ raw: norm, kind: norm.length >= 3 ? 'fts' : 'short', ascii: true }); continue; }
-    const chars = [...tok].slice(0, 80);
+  for (const m of q.matchAll(RUN_RE)) {
+    const tok = m[0];
+    if (m.groups?.arith) { add({ raw: tok, kind: 'oov', weight: Math.max(2, tok.match(/\d+(?:\.\d+)?/g)?.length ?? 2) }); continue; }
+    if (m.groups?.tech) { const norm = tok.replace(/\d+$/, ''); add({ raw: norm, kind: norm.length >= 3 ? 'fts' : 'short', ascii: true }); continue; }
+    const chars = [...tok].slice(0, 120);
     if (chars.length < 2) continue;
-    if (DIGITS_ONLY.test(tok)) { if (chars.length >= 3) add({ raw: chars.slice(0, 32).join(''), kind: 'fts', numeric: true }); continue; }
-    const isCjk = CJK_ONLY.test(tok), whole = chars.slice(0, 32).join('');
+    const whole = chars.join('');
+    if (DIGITS_ONLY.test(tok)) { if (chars.length >= 3) add({ raw: whole.slice(0, 32), kind: 'fts', numeric: true }); continue; }
+    const isCjk = CJK_ONLY.test(tok);
     if (chars.length === 2) { add({ raw: whole, kind: 'short', ascii: ASCII_WORD.test(whole) }); continue; }
     const run: QueryRun = { raw: whole, kind: 'fts', ascii: !isCjk && ASCII_WORD.test(whole) };
     if (isCjk && chars.length >= 5) run.trigrams = Array.from({ length: chars.length - 2 }, (_, i) => chars.slice(i, i + 3).join(''));
@@ -127,35 +128,75 @@ function halvesMatchNear(text: string, [a, b]: readonly [string, string]): boole
 }
 
 function matchCompactCompound(text: string, raw: string): number {
-  const chars = [...raw], covered = new Uint8Array(chars.length);
-  let hasTri = false;
-  for (let i = 0; i + 3 <= chars.length; i++) if (text.includes(chars.slice(i, i + 3).join(''))) { hasTri = true; covered.fill(1, i, i + 3); }
-  if (!hasTri) return 0;
-  for (let i = 0; i + 2 <= chars.length; i++) if ((!covered[i] || !covered[i + 1]) && text.includes(chars.slice(i, i + 2).join(''))) covered.fill(1, i, i + 2);
-  const frac = covered.reduce((a, b) => a + b, 0) / chars.length;
-  return frac >= 0.7 ? frac : 0;
+  const chars = [...raw], maxSpan = chars.length + HALVES_MAX_GAP;
+  let best = 0;
+  for (const seg of text.split(/[。！？!?\n]+/)) {
+    for (let i = 0; seg.length >= 3 && i + 3 <= chars.length; i++) {
+      for (let at = seg.indexOf(chars.slice(i, i + 3).join('')); at !== -1; at = seg.indexOf(chars.slice(i, i + 3).join(''), at + 1)) {
+        const win = seg.slice(Math.max(0, at - maxSpan), at + maxSpan), covered = new Uint8Array(chars.length);
+        for (let j = 0; j + 3 <= chars.length; j++) if (win.includes(chars.slice(j, j + 3).join(''))) covered.fill(1, j, j + 3);
+        for (let j = 0; j + 2 <= chars.length; j++) if ((!covered[j] || !covered[j + 1]) && win.includes(chars.slice(j, j + 2).join(''))) covered.fill(1, j, j + 2);
+        const frac = covered.reduce((a, b) => a + b, 0) / chars.length;
+        if (frac >= 0.7 && frac > best) best = frac;
+        if (best === 1) return 1;
+      }
+    }
+  }
+  return best;
 }
 
-async function queryCorpusDf(sql: SqlDb, probe: readonly string[]): Promise<{ n: number; df: Map<string, number> }> {
+function scoreLongCjkRun(txt: string, run: QueryRun, dfMap: ReadonlyMap<string, number>, n: number, mode: SearchMode): number {
+  const chars = [...run.raw], tris = run.trigrams ?? [];
+  const minPos = new Float64Array(chars.length).fill(Infinity), probed = new Uint8Array(chars.length), hit = new Uint8Array(chars.length);
+  for (let i = 0; i < tris.length; i++) {
+    const t = tris[i]!, d = dfMap.get(t);
+    if (d === undefined) continue;
+    probed.fill(1, i, i + 3);
+    if (d > 0) {
+      for (let j = i; j < i + 3; j++) if (d < minPos[j]!) minPos[j] = d;
+      if (txt.includes(t)) hit.fill(1, i, i + 3);
+    }
+  }
+  const idxs = Array.from({ length: chars.length }, (_, i) => i).filter(i => probed[i]);
+  if (!idxs.length) return 0;
+  const cDf = (i: number) => Number.isFinite(minPos[i]!) ? minPos[i]! : 0;
+  const minOverall = Math.min(...idxs.map(i => minPos[i]!));
+  const rareCap = Number.isFinite(minOverall) && (minOverall === 1 || minOverall * 15 <= n) ? minOverall : 0;
+  const top = new Set([...idxs].sort((a, b) => cDf(a) - cDf(b) || a - b).slice(0, OR_TERM_LIMIT));
+  for (const i of idxs) if (rareCap > 0 && cDf(i) > 0 && cDf(i) <= rareCap) top.add(i);
+  const covOf = (set: Iterable<number>) => {
+    let m = 0, tot = 0;
+    for (const i of set) { const w = robertsonIdf(Math.max(1, cDf(i)), n); tot += w; if (hit[i]) m += w; }
+    return tot > 0 ? m / tot : 0;
+  };
+  const topCov = covOf(top);
+  return mode === 'fast' ? Math.min(topCov, covOf(idxs)) : topCov;
+}
+
+async function queryCorpusDf(sql: SqlDb, probe: readonly string[]): Promise<{ n: number; nEntries: number; nQa: number; df: Map<string, number> }> {
   const binds = Array.from({ length: DF_SLOTS }, (_, i) => { const m = i < probe.length ? ftsMatch(probe[i]!) : ''; return [m, m]; }).flat();
   const [eRow, qRow] = await Promise.all([sql.prepare(DF_ENTRY_SQL).bind(...binds).first<DfRow>(), sql.prepare(DF_QA_SQL).bind(...binds).first<DfRow>()]);
-  const n = Math.max(1, Number(eRow?.n ?? 0) + Number(qRow?.n ?? 0));
+  const nEntries = Number(eRow?.n ?? 0), nQa = Number(qRow?.n ?? 0);
   const df = new Map(probe.map((t, i) => [t, Number(eRow?.[`d${i}`] ?? 0) + Number(qRow?.[`d${i}`] ?? 0)]));
-  return { n, df };
+  return { n: Math.max(1, nEntries + nQa), nEntries, nQa, df };
 }
 
-async function rankTable<T extends { id: string; rank?: number }>(ctx: RankCtx, runFts: (match: string) => Promise<T[]>, loadShort: () => Promise<T[]>, fields: (row: T) => [string, string]): Promise<T[]> {
+async function rankTable<T extends { id: string; rank?: number }>(
+  ctx: RankCtx, tableN: number, shortLimit: number,
+  runFts: (match: string) => Promise<T[]>, loadShort: () => Promise<T[]>, fields: (row: T) => [string, string],
+): Promise<T[]> {
   const { runs, ftsRuns, shortRuns, halvesRuns, n, dfMap, selectedOr, mode } = ctx;
-  let ftsRows: T[] = ftsRuns.length && ftsRuns.every(r => (dfMap.get(r.raw) ?? 0) > 0) ? await runFts(ftsQuery(ftsRuns.map(r => r.raw), 'AND')) : [];
+  const strictOk = ftsRuns.length > 0 && ftsRuns.every(r => [...r.raw].length <= 32 && (dfMap.get(r.raw) ?? 0) > 0);
+  let ftsRows: T[] = strictOk ? await runFts(ftsQuery(ftsRuns.map(r => r.raw), 'AND')) : [];
   if (!ftsRows.length && selectedOr.length) ftsRows = await runFts(ftsQuery(selectedOr, 'OR'));
   const normOf = (row: T): [string, string] => { const [h, b] = fields(row); const head = h.toLowerCase().normalize('NFKC'); return [head, `${head}\n${b.toLowerCase().normalize('NFKC')}`]; };
   const ftsNorm = ftsRows.map(row => ({ row, norm: normOf(row) }));
-  const ftsHasShort = shortRuns.length > 0 && ftsNorm.some(({ norm: [, txt] }) => shortRuns.some(sr => matchRunExact(txt, sr)));
-  const needShort = (shortRuns.length > 0 && (!ftsRows.length || !ftsHasShort)) || (halvesRuns.length > 0 && !ftsRows.length);
+  const ftsCoversShorts = shortRuns.length > 0 && ftsNorm.some(({ norm: [, txt] }) => shortRuns.every(sr => matchRunExact(txt, sr)));
+  const needShort = (shortRuns.length > 0 && (!ftsRows.length || !ftsCoversShorts)) || (halvesRuns.length > 0 && !ftsRows.length);
   const shortPool = needShort ? (await loadShort()).map(row => ({ row, norm: normOf(row) })) : [];
 
   const sample = shortPool.length ? shortPool : ftsNorm;
-  const estDf = (k: number) => !shortPool.length || k <= 1 ? k : Math.min(n, Math.round(k * (n / Math.max(1, shortPool.length))));
+  const estDf = (k: number) => k <= 1 || shortPool.length < shortLimit || tableN <= shortPool.length ? k : Math.min(tableN, Math.round(k * (tableN / shortPool.length)));
   const shortDf = new Map(shortRuns.map(sr => [sr.raw, estDf(sample.filter(({ norm: [, txt] }) => matchRunExact(txt, sr)).length)]));
   const halvesDf = new Map(halvesRuns.map(hr => [hr.raw, estDf(sample.filter(({ norm: [, txt] }) => halvesMatchNear(txt, hr.halves!)).length)]));
 
@@ -168,36 +209,31 @@ async function rankTable<T extends { id: string; rank?: number }>(ctx: RankCtx, 
   const candidates = [...byId.values()];
   if (!candidates.length) return [];
 
-  const selectedSet = new Set(selectedOr), hasLexical = runs.some(r => r.kind !== 'oov' && !r.numeric), idf1 = robertsonIdf(1, n);
+  const selectedSet = new Set(selectedOr), hasLexical = runs.some(r => r.kind !== 'oov' && !r.numeric);
+  const hasLexFts = ftsRuns.some(r => !r.numeric), hasAsciiShort = shortRuns.some(r => r.ascii), idf0 = robertsonIdf(0, n);
   const runWeights = runs.map(r => {
-    if (r.kind === 'oov') return { run: r, w: (r.weight ?? 1) * idf1, activeTris: [] as string[] };
-    if (r.kind === 'short') return { run: r, w: robertsonIdf(Math.max(1, shortDf.get(r.raw) ?? 0), n) * (r.ascii ? 2.0 : ftsRuns.length > 0 ? 0.65 : 1.0), activeTris: [] as string[] };
+    if (r.kind === 'oov') return { run: r, w: (r.weight ?? 2) * idf0 };
+    if (r.kind === 'short') return { run: r, w: robertsonIdf(shortDf.get(r.raw) ?? 0, n) * (hasLexFts || (!r.ascii && hasAsciiShort) ? 0.52 : 1.0) };
     const wDf = dfMap.get(r.raw) ?? 0;
     const activeTris = r.trigrams ? r.trigrams.filter(t => (dfMap.get(t) ?? 0) > 0) : [];
     const sel = activeTris.filter(t => selectedSet.has(t)), use = sel.length ? sel : activeTris;
+    const hDf = r.halves ? halvesDf.get(r.raw) ?? 0 : 0;
     const base = wDf > 0 ? robertsonIdf(wDf, n)
       : use.length ? use.reduce((s, t) => s + robertsonIdf(dfMap.get(t)!, n), 0) / use.length
-      : r.halves ? robertsonIdf(Math.max(1, halvesDf.get(r.raw) ?? 0), n)
-      : idf1;
-    return { run: r, w: base * (r.numeric && hasLexical ? 0.30 : r.ascii ? 2.0 : 1.0), activeTris };
+      : hDf > 0 ? robertsonIdf(hDf, n)
+      : idf0;
+    return { run: r, w: base * (r.numeric && hasLexical ? 0.25 : 1.0) };
   });
   const totalW = runWeights.reduce((s, x) => s + x.w, 0);
 
   const scored = candidates.map(({ row, norm: [head, txt], fromFts }) => {
     let matchedW = 0, titleBonus = 0;
-    for (const { run: r, w, activeTris } of runWeights) {
+    for (const { run: r, w } of runWeights) {
       let cov = 0;
       if (r.kind === 'short' || (r.kind === 'fts' && matchRunExact(txt, r))) {
         if (matchRunExact(txt, r)) { cov = 1; if (matchRunExact(head, r)) titleBonus += 0.08 * w; }
       } else if (r.trigrams?.length) {
-        if (r.trigrams.length <= 4) cov = matchCompactCompound(txt, r.raw);
-        else {
-          const sel = activeTris.filter(t => selectedSet.has(t));
-          const pool = mode === 'tool' && sel.length ? sel : r.trigrams;
-          let mIdf = 0, tIdf = 0;
-          for (const t of pool) { const ti = robertsonIdf(Math.max(1, dfMap.get(t) ?? 0), n); tIdf += ti; if (txt.includes(t)) mIdf += ti; }
-          cov = tIdf > 0 ? mIdf / tIdf : 0;
-        }
+        cov = r.trigrams.length <= 4 ? matchCompactCompound(txt, r.raw) : scoreLongCjkRun(txt, r, dfMap, n, mode);
         if (cov > 0 && r.trigrams.some(t => head.includes(t))) titleBonus += 0.05 * w;
       } else if (r.halves && halvesMatchNear(txt, r.halves)) {
         cov = 1;
@@ -208,12 +244,22 @@ async function rankTable<T extends { id: string; rank?: number }>(ctx: RankCtx, 
     return { row, fromFts, runCov: totalW > 0 ? matchedW / totalW : 0, titleBonus: totalW > 0 ? titleBonus / totalW : 0, bm25: fromFts ? Math.max(0, -Number(row.rank ?? 0)) : 0 };
   });
 
-  // Compute bestBm25 only over genuinely matching FTS rows so boundary-rejected rows (e.g. abc++) never depress relBm25.
-  const bestBm25 = Math.max(0, ...scored.filter(s => s.fromFts && s.runCov > 0).map(s => s.bm25));
   const { minCov, minRel } = MODE_GATE[mode];
-  const ranked = scored.map(s => { const relBm25 = s.fromFts ? (bestBm25 > 0 ? s.bm25 / bestBm25 : 1) : 1; return { ...s, relBm25, score: s.runCov + s.titleBonus + (s.fromFts ? 0.02 * relBm25 : 0) }; });
-  const bestScore = Math.max(0, ...ranked.filter(s => s.runCov >= minCov).map(s => s.score));
-  return ranked.filter(s => s.runCov >= minCov && (s.fromFts ? s.relBm25 >= minRel : s.score >= bestScore * minRel)).sort((a, b) => b.score - a.score).slice(0, HIT_LIMIT).map(s => s.row);
+  const passing = scored.filter(s => s.runCov >= minCov);
+  if (!passing.length) return [];
+  const bestCov = Math.max(...passing.map(s => s.runCov));
+  // Compute bestBm25 only over top-coverage qualifying FTS rows so rejected or low-coverage TF-spam never evicts comprehensive matches.
+  const bestBm25 = Math.max(0, ...passing.filter(s => s.fromFts && s.runCov >= bestCov * 0.75).map(s => s.bm25));
+  const ranked = passing.map(s => {
+    const relBm25 = s.fromFts ? (bestBm25 > 0 ? Math.min(1, s.bm25 / bestBm25) : 1) : 1;
+    return { ...s, relBm25, score: s.runCov + s.titleBonus + (s.fromFts ? 0.02 * relBm25 : 0) };
+  });
+  const bestScore = Math.max(...ranked.map(s => s.score));
+  return ranked
+    .filter(s => s.score >= bestScore * minRel && (!s.fromFts || s.relBm25 >= minRel))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, HIT_LIMIT)
+    .map(s => s.row);
 }
 
 /** `featured` is the visitor scope: published featured entries and visitor-visible Q&A. Accounts pass `all`. */
@@ -223,18 +269,18 @@ export async function searchCorpus(sql: SqlDb, query: string, scope: EdgeScope, 
   if (!ftsRuns.length && !shortRuns.length) return { entries: [], qa: [] };
   const probe: string[] = [];
   const addProbe = (t: string) => { if (probe.length < DF_SLOTS && !probe.includes(t)) probe.push(t); };
-  for (const r of ftsRuns) addProbe(r.raw);
+  for (const r of ftsRuns) if ([...r.raw].length <= 32) addProbe(r.raw);
   const longRuns = ftsRuns.filter(r => r.trigrams?.length);
   for (let i = 0; i < longRuns.length && probe.length < DF_SLOTS; i++) {
     for (const t of sampleTrigrams(longRuns[i]!.trigrams!, Math.max(1, Math.floor((DF_SLOTS - probe.length) / (longRuns.length - i))))) addProbe(t);
   }
-  const { n, df } = await queryCorpusDf(sql, probe);
+  const { n, nEntries, nQa, df } = await queryCorpusDf(sql, probe);
   const selectedOr = [...df.entries()].filter(([, d]) => d > 0).sort((a, b) => a[1] - b[1]).slice(0, OR_TERM_LIMIT).map(([t]) => t);
   const ctx: RankCtx = { runs, ftsRuns, shortRuns, halvesRuns: ftsRuns.filter(r => r.halves), n, dfMap: df, selectedOr, mode: opts?.mode ?? 'tool' };
   const narrow = scope === 'featured' ? 1 : 0;
   const [entries, qa] = await Promise.all([
-    rankTable<EntryRow>(ctx, m => sql.prepare(ENTRY_SQL).bind(m, narrow).all<EntryRow>(), () => sql.prepare(SHORT_ENTRY_SQL).bind(narrow).all<EntryRow>(), e => [e.title, `${e.conclusion}\n${e.points}`]),
-    rankTable<QaRow>(ctx, m => sql.prepare(QA_SQL).bind(m, narrow).all<QaRow>(), () => sql.prepare(SHORT_QA_SQL).bind(narrow).all<QaRow>(), q => [q.question, q.answer]),
+    rankTable<EntryRow>(ctx, nEntries, SHORT_ENTRY_CANDIDATES, m => sql.prepare(ENTRY_SQL).bind(m, narrow).all<EntryRow>(), () => sql.prepare(SHORT_ENTRY_SQL).bind(narrow).all<EntryRow>(), e => [e.title, `${e.conclusion}\n${e.points}`]),
+    rankTable<QaRow>(ctx, nQa, SHORT_QA_CANDIDATES, m => sql.prepare(QA_SQL).bind(m, narrow).all<QaRow>(), () => sql.prepare(SHORT_QA_SQL).bind(narrow).all<QaRow>(), q => [q.question, q.answer]),
   ]);
   const open = await openQaPathsOrNone(sql, qa.map(q => q.id));
   return {
