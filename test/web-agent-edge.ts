@@ -18,8 +18,8 @@ const { LOCK_TTL_MS, STOPPED_AT, claimLock, releaseLock, renewLock, stopLock } =
 const { SEARCH_SQL, ftsTerm, searchCorpus } = await import('../src/web-agent/edge-search.js');
 const { edgeChat } = await import('../src/web-agent/edge-chat.js');
 const { configuredAsk, runAgentTurn } = await import('../src/web-agent/edge-ask.js');
-const { contextCorpus, formatHits, sourceAppendix: edgeSourceAppendix, visibleHits } = await import('../src/web-agent/edge-search.js');
-const { NO_KNOWLEDGE_MATCH, groundedSources, searchContextSources } = await import('../src/web-agent/grounding.js');
+const { contextCorpus, formatHits, prepareRetrieval, sourceAppendix: edgeSourceAppendix, visibleHits } = await import('../src/web-agent/edge-search.js');
+const { NO_KNOWLEDGE_MATCH, groundedSources, searchContextSources, sourceRelevance } = await import('../src/web-agent/grounding.js');
 const { handleWebAgent } = await import('../src/web-agent/edge-http.js');
 const { USER_COOKIE } = await import('../src/accounts/auth-api.js');
 const worker = (await import('../gateway/worker/index.js')).default;
@@ -1220,6 +1220,144 @@ test('#22: searchCorpus supports multi-term bm25, tail-safe long queries, mixed 
 
   // 4. Mixed long + short query boosts entries matching both "React" and "缓存".
   assert.equal((await searchCorpus(sql, 'React 缓存', 'featured')).entries[0]?.id, 'entry-react-cache');
+
+  // 5. Regex boundaries: keep letter-bound tech symbols (C++, C#, F#, A+), reject Markdown hashes and arithmetic.
+  assert.deepEqual(ftsTerms('## 教育背景\n### 项目经历'), {
+    strict: ['教育背景', '项目经历'],
+    phrases: ['教育背景', '项目经历'],
+    short: [],
+  });
+  assert.deepEqual(ftsTerms('1+1等于几'), { strict: ['等于几'], phrases: ['等于几'], short: [] });
+  assert.deepEqual(ftsTerms('1+1'), { strict: [], phrases: [], short: [] });
+  assert.deepEqual(ftsTerms('### +++ a+b x+1'), { strict: [], phrases: [], short: [] });
+  assert.deepEqual(ftsTerms('React+Vue AI+教育'), {
+    strict: ['react', 'vue'],
+    phrases: ['react', 'vue'],
+    short: ['ai', '教育'],
+  });
+  assert.deepEqual(ftsTerms('C++ C# F# A+'), {
+    strict: ['c++'],
+    phrases: ['c++'],
+    short: ['c#', 'f#', 'a+'],
+  });
+  assert.deepEqual(ftsTerms('学C#还是C++20'), {
+    strict: ['c++'],
+    phrases: ['c++'],
+    short: ['c#', '还是', '20'],
+  });
+
+  // 6. End-to-end grounding via prepareRetrieval() and visibleHits() for long conversational queries and C#/C++.
+  addEntry('entry-csharp', 'C# 与 Unity 工程实践', 'C# 异步编程与 Unity 脚本架构说明。', 1, '2026-10-15T10:00:00.000Z');
+  addEntry('entry-cpp', 'C++ 内存管理与智能指针', 'C++ RAII 与 unique_ptr 实战。', 1, '2026-10-15T10:05:00.000Z');
+  addEntry('entry-c-lang', 'C 语言指针详解', 'C 语言内存布局与结构体对齐。', 1, '2026-10-15T10:10:00.000Z');
+  addEntry('entry-md-noise', '## Markdown 语法教程', '使用 ## 和 ### 编写标题，以及 1+1>2 团队协作。', 1, '2026-10-15T10:15:00.000Z');
+  addEntry('entry-framing-noise', '大家在群里讨论过如何配置数据库', '关于数据库主从复制配置说明。', 1, '2026-10-15T10:20:00.000Z');
+  addEntry('entry-can-do', '这个工具能做很多事', '日常自动化脚本可以能做批处理。', 1, '2026-10-15T10:25:00.000Z');
+  addEntry('entry-date-noise', '2026年10月20日总结', '10月20日团队复盘，等于几道思考题。', 1, '2026-10-15T10:30:00.000Z');
+
+  for (const [query, expectedId, forbiddenId] of [
+    ['群里有没有关于个人博客的前端推荐呀', 'entry-blog-best', 'entry-blog-weak'],
+    ['请问一下大家在群里有没有讨论过如何优化上下文压缩', 'entry-ctx-tail', 'entry-framing-noise'],
+    ['C#', 'entry-csharp', 'entry-c-lang'],
+    ['C++', 'entry-cpp', 'entry-c-lang'],
+    ['群里有没有关于C#的推荐呀', 'entry-csharp', 'entry-c-lang'],
+    ['请问一下大家在群里有没有聊过C#', 'entry-csharp', 'entry-framing-noise'],
+  ] as const) {
+    const raw = await searchCorpus(sql, query, 'featured');
+    const vis = visibleHits(query, raw);
+    const prep = await prepareRetrieval(sql, query, 'featured');
+    assert.equal(vis.entries[0]?.id, expectedId, `visibleHits(${query})`);
+    assert.equal(vis.entries.some(e => e.id === forbiddenId), false, `visibleHits(${query}) should drop ${forbiddenId}`);
+    assert.equal(prep.sources.some(s => s.citeId === `e:${expectedId}`), true, `prepareRetrieval(${query})`);
+    assert.equal(prep.sources.some(s => s.citeId === `e:${forbiddenId}`), false, `prepareRetrieval(${query}) should drop ${forbiddenId}`);
+    assert.ok(prep.block.includes(`【e:${expectedId}】`), `grounding block includes ${expectedId}`);
+  }
+
+  // Real edgeChat turn injects grounded pre-retrieval block for long conversational query and C#.
+  for (const [query, expectedId] of [
+    ['群里有没有关于个人博客的前端推荐呀', 'entry-blog-best'],
+    ['C#', 'entry-csharp'],
+  ] as const) {
+    let promptSeen = '';
+    const turn = await edgeChat({ userId: 'user-1' }, query, emit, new AbortController().signal, {
+      sql, limits: LIMITS, now: () => NOW,
+      ask: async input => { promptSeen = input.question; return { text: '好的。' }; },
+    });
+    assert.equal(turn.status, 'ok');
+    if (turn.status === 'ok') assert.ok(turn.retrieved >= 1, `edgeChat(${query}) retrieved >= 1`);
+    assert.ok(promptSeen.includes(`【e:${expectedId}】`), `edgeChat(${query}) prompt contains ${expectedId}`);
+  }
+
+  // Negative boundaries: social turns, short chitchat, pure arithmetic, Markdown hashes, Latin substring noise.
+  for (const noiseQuery of ['你好', '你能做什么', '1+1', '1+1等于几', '10+20等于多少', '## 标题一\n### 小节二']) {
+    const raw = await searchCorpus(sql, noiseQuery, 'featured');
+    const vis = visibleHits(noiseQuery, raw);
+    const prep = await prepareRetrieval(sql, noiseQuery, 'featured');
+    assert.deepEqual(vis, { entries: [], qa: [] }, `visibleHits(${noiseQuery}) must stay empty`);
+    assert.deepEqual(prep.sources, [], `prepareRetrieval(${noiseQuery}) must stay empty`);
+    assert.equal(prep.block, '', `prepareRetrieval(${noiseQuery}) block must stay empty`);
+  }
+  // Markdown resume headings do not match "## Markdown 语法教程" via "#" tokens (career miss block still has 0 sources).
+  const mdResumeRaw = await searchCorpus(sql, '## 教育背景\n### 项目经历', 'featured');
+  assert.deepEqual(visibleHits('## 教育背景\n### 项目经历', mdResumeRaw), { entries: [], qa: [] });
+  assert.deepEqual((await prepareRetrieval(sql, '## 教育背景\n### 项目经历', 'featured')).sources, []);
+  assert.equal(sourceRelevance('ai', 'Email detail main settings'), 0);
+  assert.equal(sourceRelevance('秋招简历投递有什么建议', '这里给你一些通用建议'), 0);
+  assert.equal(sourceRelevance('A+', 'A++ 语法说明'), 0);
+  assert.ok(sourceRelevance('群友贡献度怎么算', '群友贡献度计算规则说明') >= 0.5);
+
+  // 7. Mixed query fallback when FTS matches noise (all shortScore === 0), keeping scope isolation and strong-FTS priority.
+  addEntry('entry-prep-noise', '秋招后端怎么准备', '后端校招算法与八股复习清单。', 1, '2026-10-15T11:00:00.000Z');
+  addEntry('entry-qa-dev-pub', '测开面经汇总', '测试开发（测开）常见面经与自动化框架题。', 1, '2026-10-15T11:05:00.000Z');
+  addEntry('entry-qa-dev-priv', '仅登录可见的测开面经内部版', '测开面经补充记录。', 0, '2026-10-15T11:10:00.000Z');
+  addQa('qa-prep-noise', '后端校招怎么准备', '先刷高频题再复盘项目。', 1, '2026-10-08');
+  addQa('qa-dev-pub', '测开面经怎么刷', '整理测开常见面经与用例设计。', 1, '2026-10-09');
+  addQa('qa-dev-priv', '内部测开面经整理', '仅登录可见的测开面经细节。', 0, '2026-10-10');
+
+  const mixedQaDevVisitor = await searchCorpus(sql, '怎么准备 测开 面经', 'featured');
+  assert.equal(mixedQaDevVisitor.entries[0]?.id, 'entry-qa-dev-pub');
+  assert.equal(mixedQaDevVisitor.entries.some(e => e.id === 'entry-qa-dev-priv'), false);
+  assert.equal(mixedQaDevVisitor.qa[0]?.id, 'qa-dev-pub');
+  assert.equal(mixedQaDevVisitor.qa.some(q => q.id === 'qa-dev-priv'), false);
+  assert.equal(visibleHits('怎么准备 测开 面经', mixedQaDevVisitor).entries[0]?.id, 'entry-qa-dev-pub');
+  assert.equal((await prepareRetrieval(sql, '怎么准备 测开 面经', 'featured')).sources.some(s => s.citeId === 'e:entry-qa-dev-pub'), true);
+
+  addEntry('entry-2026-noise', '2026年技术规划', '2026年基础架构演进计划。', 1, '2026-10-15T11:15:00.000Z');
+  addEntry('entry-weekly-11', '11月周报汇总', '社区11月周报核心讨论归档。', 1, '2026-10-15T11:20:00.000Z');
+  const mixedWeekly = await searchCorpus(sql, 'reports weekly 周报 2026年11月', 'featured');
+  assert.equal(mixedWeekly.entries[0]?.id, 'entry-weekly-11');
+  assert.equal(visibleHits('reports weekly 周报 2026年11月', mixedWeekly).entries[0]?.id, 'entry-weekly-11');
+  assert.equal((await prepareRetrieval(sql, 'reports weekly 周报 2026年11月', 'featured')).sources.some(s => s.citeId === 'e:entry-weekly-11'), true);
+
+  // Strong specific FTS term + generic 2-char word keeps the FTS hit #1 instead of being evicted by 3 unrelated short hits.
+  addEntry('entry-ts-types', 'TypeScript 类型系统详解', 'TypeScript 条件类型与 infer 推导。', 1, '2026-10-15T11:25:00.000Z');
+  addEntry('entry-intro-1', 'Python 入门指南', 'Python 基础入门教程。', 1, '2026-10-15T11:30:00.000Z');
+  addEntry('entry-intro-2', 'Rust 入门路线', 'Rust 所有权入门步骤。', 1, '2026-10-15T11:35:00.000Z');
+  addEntry('entry-intro-3', 'Go 入门手册', 'Go 并发编程入门。', 1, '2026-10-15T11:40:00.000Z');
+  const tsIntro = await searchCorpus(sql, 'TypeScript 入门', 'featured');
+  assert.equal(tsIntro.entries[0]?.id, 'entry-ts-types');
+  assert.deepEqual(visibleHits('TypeScript 入门', tsIntro).entries.map(e => e.id), ['entry-ts-types']);
+
+  // 8. 5–6 char CJK compound terms fall back to trigram OR when exact match is absent, without diluting exact hits.
+  for (const compound of ['工具结果落盘', '工具结果截断', '个人画像编辑', '值得看的讨论', '历史报错锚定', '产品设计流程', '上下文压缩']) {
+    const terms = ftsTerms(compound);
+    assert.deepEqual(terms.strict, [compound]);
+    assert.ok(terms.phrases.length > 1, `${compound} should emit 3-gram OR fallback phrases`);
+  }
+  addEntry('entry-tool-spill', '工具结果如何落盘保存', '大体积工具结果自动落盘与清理策略。', 1, '2026-10-15T12:00:00.000Z');
+  addEntry('entry-profile-edit', '编辑个人画像的方法', '如何修改与清空个人画像事实。', 1, '2026-10-15T12:05:00.000Z');
+  for (const [query, expectedId] of [
+    ['工具结果落盘', 'entry-tool-spill'],
+    ['个人画像编辑', 'entry-profile-edit'],
+  ] as const) {
+    const found = await searchCorpus(sql, query, 'featured');
+    assert.equal(found.entries[0]?.id, expectedId, `searchCorpus(${query})`);
+    assert.equal(visibleHits(query, found).entries[0]?.id, expectedId, `visibleHits(${query})`);
+    assert.equal((await prepareRetrieval(sql, query, 'featured')).sources.some(s => s.citeId === `e:${expectedId}`), true, `prepareRetrieval(${query})`);
+  }
+  // Exact 5–6 char hit stays undiluted (strict AND succeeds, so partial trigram OR fallback does not run).
+  addEntry('entry-tool-spill-exact', '工具结果落盘设计', '严格匹配工具结果落盘条目。', 1, '2026-10-15T12:10:00.000Z');
+  assert.deepEqual((await searchCorpus(sql, '工具结果落盘', 'featured')).entries.map(e => e.id), ['entry-tool-spill-exact']);
 
   store.close();
 });

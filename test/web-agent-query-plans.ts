@@ -70,6 +70,9 @@ test('edge web-agent queries use an index, and none of them is a LIKE', async ()
   await searchCorpus(sql, '夹夹检索测试标题', 'all');
   await searchCorpus(sql, '夹夹', 'featured');
   await searchCorpus(sql, 'React 缓存', 'all');
+  await searchCorpus(sql, '夹夹检索测试标题 缓存', 'featured');
+  await searchCorpus(sql, 'C#', 'featured');
+  await searchCorpus(sql, '工具结果落盘', 'featured');
   await searchCorpus(sql, '夹', 'featured');
   await contextCorpus(sql, [{ kind: 'entry', id: 'entry0001' }, { kind: 'qa', id: 'qa00000001' }], 'featured');
   await recentCorpus(sql, '2026-09-25', 'featured');
