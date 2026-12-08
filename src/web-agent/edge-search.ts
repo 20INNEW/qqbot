@@ -4,7 +4,7 @@ import { lowInfoField } from '../../gateway/lib/qa-info.js';
 import { QA_CANONICAL_PATH, parseQaPermalink } from '../../gateway/lib/qa-permalink.js';
 import { validMessage } from '../../gateway/lib/public-message.js';
 import { RECENT_ROW_LIMIT, type RecentQa } from './recent-qa.js';
-import { MAX_SEARCH_SOURCES, careerSearchTerms, citeIdFor, isCareerQuestion, groundedSources, groundingPrompt, isSocialTurn, mergeSources, querySkeleton, queryTokens, searchContextSources, type GroundedSource, type SearchSourceRef } from './grounding.js';
+import { GENERIC_SHORT_TOKENS, MAX_SEARCH_SOURCES, careerSearchTerms, citeIdFor, isCareerQuestion, groundedSources, groundingPrompt, isSocialTurn, mergeSources, querySkeleton, queryTokens, searchContextSources, type GroundedSource, type SearchSourceRef } from './grounding.js';
 
 /**
  * Public search for the web / MCP agent (#326, upgraded in #22). Primary lookups use multi-term
@@ -49,10 +49,14 @@ export function ftsTerms(query: string): { strict: string[]; phrases: string[]; 
   const longCjk: string[][] = [];
   const add = (list: string[], term: string) => { if (!list.includes(term)) list.push(term); };
   for (const run of runs) {
-    const chars = [...run].slice(0, 32);
+    const chars = [...run].slice(0, 80);
     if (chars.length < 2) continue;
-    if (chars.length === 2) { add(short, chars.join('')); continue; }
-    const whole = chars.join('');
+    if (chars.length === 2) {
+      const term = chars.join('');
+      if (!isSocialTurn(term) && querySkeleton(term) !== '') add(short, term);
+      continue;
+    }
+    const whole = chars.slice(0, 32).join('');
     add(strict, whole);
     add(phrases, whole);
     if (chars.length >= 5 && /[\u3400-\u9fff]/u.test(run)) longCjk.push(chars);
@@ -78,10 +82,13 @@ export function ftsTerms(query: string): { strict: string[]; phrases: string[]; 
       }
     }
   }
+  const cappedShort = short.length <= SHORT_TERM_LIMIT
+    ? short
+    : [...short.filter(t => !GENERIC_SHORT_TOKENS.has(t)), ...short.filter(t => GENERIC_SHORT_TOKENS.has(t))].slice(0, SHORT_TERM_LIMIT);
   return {
     strict: cappedStrict,
     phrases: cappedPhrases.slice(0, FTS_PHRASE_LIMIT),
-    short: short.slice(0, SHORT_TERM_LIMIT),
+    short: cappedShort,
   };
 }
 
@@ -142,7 +149,7 @@ type ShortMatcher = (haystack: string) => boolean;
 function compileShortMatchers(terms: readonly string[]): ShortMatcher[] {
   return terms.map(term => {
     if (!ASCII_SHORT.test(term)) return (haystack: string) => haystack.includes(term);
-    const tail = /[+#]$/.test(term) ? '(?![a-z0-9+#])' : '(?![a-z0-9])';
+    const tail = term.endsWith('#') ? '(?![a-z+#])' : term.endsWith('+') ? '(?![a-z0-9+#])' : '(?![a-z0-9])';
     const re = new RegExp(`(?<![a-z0-9])${escapeRegExp(term)}${tail}`);
     return (haystack: string) => re.test(haystack);
   });
@@ -182,10 +189,17 @@ function interleaveHits<T extends { id: string }>(first: readonly T[], second: r
   return out;
 }
 
+function isStrongStrict(term: string): boolean {
+  const skel = querySkeleton(term);
+  if (!skel || /^\d+$/.test(skel)) return false;
+  return ASCII_SHORT.test(skel) ? [...skel].length >= 3 : [...skel].length >= 4;
+}
+
 async function resolveHits<T extends { id: string; rank?: number }>(
   ftsRows: readonly T[],
   usedBroad: boolean,
   weakStrict: boolean,
+  shortTerms: readonly string[],
   matchers: readonly ShortMatcher[],
   fields: (row: T) => [string, string],
   loadShort: () => Promise<T[]>,
@@ -195,22 +209,46 @@ async function resolveHits<T extends { id: string; rank?: number }>(
   }
   if (!matchers.length) return ftsRows.slice(0, HIT_LIMIT);
   const scored = ftsRows.map(row => ({ row, short: shortScore(matchers, ...fields(row)) }));
-  if (scored.some(item => item.short > 0)) {
-    // Shift bm25 rank (lower/more negative = more relevant) into a strictly positive base so small-corpus positive ranks keep their order.
-    const maxRank = Math.max(0, ...scored.map(item => item.row.rank ?? 0));
+  // Shift bm25 rank (lower/more negative = more relevant) into a strictly positive base so small-corpus positive ranks keep their order.
+  const maxRank = Math.max(0, ...scored.map(item => item.row.rank ?? 0));
+  const ftsScoreOf = (row: T) => maxRank - (row.rank ?? 0) + 1;
+  const ftsHasShort = scored.some(item => item.short > 0);
+  const hasSpecificShort = shortTerms.some(t => !GENERIC_SHORT_TOKENS.has(t));
+  if (!usedBroad && !weakStrict && (ftsHasShort || !hasSpecificShort)) {
     return scored
-      .map(({ row, short }) => ({ row, score: (maxRank - (row.rank ?? 0) + 1) * (1 + 0.5 * short) }))
+      .map(({ row, short }) => ({ row, score: ftsScoreOf(row) * (1 + 0.5 * short) }))
       .sort((a, b) => b.score - a.score)
       .slice(0, HIT_LIMIT)
       .map(item => item.row);
   }
-  // Mixed query where every FTS hit missed the 2-char terms: supplement with bounded 2-char recall.
+  // Supplement with bounded 2-char recall when FTS missed all 2-char terms or only matched via weak/broad noise.
   const shortHits = rankShortScored(await loadShort(), matchers, fields);
-  if (!shortHits.length) return ftsRows.slice(0, HIT_LIMIT);
-  const ftsTop = ftsRows.slice(0, HIT_LIMIT);
-  const shortTop = shortHits.map(item => item.row);
-  const shortFirst = usedBroad || weakStrict || shortHits[0]!.score > 3;
-  return shortFirst ? interleaveHits(shortTop, ftsTop) : interleaveHits(ftsTop, shortTop);
+  if (!shortHits.length) {
+    return scored
+      .map(({ row, short }) => ({ row, score: ftsScoreOf(row) * (1 + 0.5 * short) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, HIT_LIMIT)
+      .map(item => item.row);
+  }
+  if (usedBroad || weakStrict) {
+    const ftsById = new Map(scored.map(item => [item.row.id, item]));
+    const shortPositive: { row: T; short: number; inFts: number; fts: number }[] = [];
+    const seen = new Set<string>();
+    for (const item of shortHits) {
+      seen.add(item.row.id);
+      const fts = ftsById.get(item.row.id);
+      shortPositive.push({ row: item.row, short: item.score, inFts: fts ? 1 : 0, fts: fts ? ftsScoreOf(fts.row) : 0 });
+    }
+    for (const item of scored) {
+      if (item.short <= 0 || seen.has(item.row.id)) continue;
+      seen.add(item.row.id);
+      shortPositive.push({ row: item.row, short: item.short, inFts: 1, fts: ftsScoreOf(item.row) });
+    }
+    shortPositive.sort((a, b) => b.short - a.short || b.inFts - a.inFts || b.fts - a.fts);
+    const ftsZero = scored.filter(item => item.short === 0 && !seen.has(item.row.id)).map(item => item.row);
+    return interleaveHits(shortPositive.map(item => item.row), ftsZero);
+  }
+  return interleaveHits(ftsRows.slice(0, HIT_LIMIT), shortHits.map(item => item.row));
 }
 
 /** `featured` is the visitor scope: published featured entries and visitor-visible Q&A. Accounts pass `all`. */
@@ -219,7 +257,7 @@ export async function searchCorpus(sql: SqlDb, query: string, scope: EdgeScope):
   if (!phrases.length && !short.length) return { entries: [], qa: [] };
   const narrow = scope === 'featured' ? 1 : 0;
   const shortMatchers = compileShortMatchers(short);
-  const weakStrict = !strict.some(t => [...querySkeleton(t)].length >= 4);
+  const weakStrict = !strict.some(isStrongStrict);
   const entryFields = (e: EntryRow): [string, string] => [e.title, `${e.conclusion}\n${e.points}`];
   const qaFields = (q: QaRow): [string, string] => [q.question, q.answer];
   let entries: EntryRow[] = [];
@@ -245,8 +283,8 @@ export async function searchCorpus(sql: SqlDb, query: string, scope: EdgeScope):
       }
     }
   }
-  entries = await resolveHits(entries, entriesBroad, weakStrict, shortMatchers, entryFields, () => sql.prepare(SHORT_ENTRY_SQL).bind(narrow).all<EntryRow>());
-  qa = await resolveHits(qa, qaBroad, weakStrict, shortMatchers, qaFields, () => sql.prepare(SHORT_QA_SQL).bind(narrow).all<QaRow>());
+  entries = await resolveHits(entries, entriesBroad, weakStrict, short, shortMatchers, entryFields, () => sql.prepare(SHORT_ENTRY_SQL).bind(narrow).all<EntryRow>());
+  qa = await resolveHits(qa, qaBroad, weakStrict, short, shortMatchers, qaFields, () => sql.prepare(SHORT_QA_SQL).bind(narrow).all<QaRow>());
   const open = await openQaPathsOrNone(sql, qa.map(q => q.id));
   return {
     entries: entries.map(e => ({ id: e.id, title: e.title, conclusion: e.conclusion, points: pointsOf(e.points), asOf: e.as_of, mayExpire: e.may_expire === 1, url: entryUrl(e.id) })),

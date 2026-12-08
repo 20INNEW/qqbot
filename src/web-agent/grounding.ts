@@ -44,12 +44,31 @@ export function isSocialTurn(message: string): boolean {
  * single-letter tech symbols (`c++`, `c#`, `f#`, `g++`, `a+` — never `##`/`###` or `1+1`/`a+b`),
  * and other letter/digit runs.
  */
-const QUERY_TOKEN_RE = /[\u3400-\u9fff]+|(?<![a-z0-9])[a-z](?:\+\+(?![a-z+#])|[+#](?![a-z0-9+#]))|[^\s\p{P}\p{S}\u3400-\u9fff]+/gu;
-const CLAUSE_RE = /(?:[\u3400-\u9fff]|(?<![a-z0-9])[a-z](?:\+\+(?![a-z+#])|[+#](?![a-z0-9+#]))|[^\s\p{P}\p{S}\u3400-\u9fff])+/gu;
-const TECH_SYMBOL_RE = /(?<![a-z0-9])[a-z](?:\+\+(?![a-z+#])|[+#](?![a-z0-9+#]))/gu;
+const TECH_SYMBOL_SRC = String.raw`(?<![a-z0-9])[a-z](?:\+\+(?![a-z+#])|#(?![a-z+#])|\+(?![a-z0-9+#]))`;
+const QUERY_TOKEN_RE = new RegExp(`[\\u3400-\\u9fff]+|${TECH_SYMBOL_SRC}|[^\\s\\p{P}\\p{S}\\u3400-\\u9fff]+`, 'gu');
+const CLAUSE_RE = new RegExp(`(?:[\\u3400-\\u9fff]|${TECH_SYMBOL_SRC}|[^\\s\\p{P}\\p{S}\\u3400-\\u9fff])+`, 'gu');
+const TECH_SYMBOL_RE = new RegExp(TECH_SYMBOL_SRC, 'gu');
 const ASCII_TOKEN_RE = /^[a-z0-9+#]+$/;
-const ARITHMETIC_ONLY = /^(?:\d+(?:\.\d+)?(?:\s*(?:[+*×÷]|\s+[-/]\s+)\s*\d+(?:\.\d+)?)+(?:\s*=\s*\d*(?:\.\d+)?)?\s*(?:等于几|等于多少|是多少)?|\d+(?:\.\d+)?(?:\s*[-/]\s*\d+(?:\.\d+)?)+\s*(?:=\s*\d*(?:\.\d+)?|等于几|等于多少|是多少))[？?]*$/u;
+const ARITH_LEAD_RE = /^(?:(?:请问(?:一下|下)?|帮我|帮忙|麻烦|算一下|算下|算算|算|计算一下|计算下|计算|求一下|求下)\s*)+/u;
+const ARITH_TAIL_RE = /\s*(?:=\s*(?:\d+(?:\.\d+)?|多少|几)?|等于几|等于多少|是多少|等于什么)(?:\s*[呀啊哦呢吧嘛啦哇吗？?]*)$/u;
+const ARITH_EXPR_LOOSE = /^\(*\s*\d+(?:\.\d+)?(?:\s*[+\-*×÷/]\s*\(*\s*\d+(?:\.\d+)?\s*\)*)+$/u;
+const ARITH_EXPR_STRICT = /^\(*\s*\d+(?:\.\d+)?(?:\s*(?:[+*×÷]|\s+[-/]\s+)\s*\(*\s*\d+(?:\.\d+)?\s*\)*)+[？?]*$/u;
+const BARE_DATE_SPAN_RE = /^[\d年月日号]+$/u;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function isArithmeticQuery(normQuery: string): boolean {
+  const withoutLead = normQuery.replace(ARITH_LEAD_RE, '').trim();
+  if (!withoutLead) return false;
+  const lead = normQuery.slice(0, normQuery.length - withoutLead.length);
+  const hasCalcLead = /(?:算|计算|求)/.test(lead);
+  const stripped = withoutLead.replace(ARITH_TAIL_RE, '').trim();
+  const hasMathTail = stripped !== withoutLead;
+  if (hasCalcLead || hasMathTail) {
+    const body = stripped.replace(/\s*[呀啊哦呢吧嘛啦哇吗？?]+$/u, '').trim();
+    return ARITH_EXPR_LOOSE.test(body);
+  }
+  return ARITH_EXPR_STRICT.test(withoutLead);
+}
 
 /** Tokenize a query or corpus text while preserving letter-bound tech symbols (`c++`, `c#`, `f#`, `a+`). */
 export function queryTokens(raw: string): string[] {
@@ -61,10 +80,11 @@ export function queryTokens(raw: string): string[] {
 /** Question words and conversational framing that must not count as topical overlap. Longest first. */
 const QUERY_FILLERS = [
   '有什么建议', '什么建议', '大家在群里', '群里有没有', '群里讨论过', '群里提到过', '顺便问一下', '想请教一下', '想了解一下',
-  '有没有人', '顺便问下', '请教一下', '想问一下', '想了解下', '群里聊过', '群里说过', '群里提过',
-  '有什么', '怎么做', '为什么', '是不是', '有没有', '在群里', '讨论过', '提到过', '请问下', '问一下', '想问下', '能不能', '群友们',
+  '大家讨论过', '大家有没有', '有没有人', '顺便问下', '请教一下', '想问一下', '想了解下', '群里聊过', '群里说过', '群里提过',
+  '大家聊过', '请问大家', '问下大家', '大家平时', '大家一般', '大家觉得',
+  '等于多少', '有什么', '怎么做', '为什么', '是不是', '有没有', '在群里', '讨论过', '提到过', '请问下', '问一下', '想问下', '想问问', '能不能', '群友们', '等于几', '是多少',
   '哪些', '哪个', '如何', '什么', '怎么', '建议', '请问', '一下', '可以', '是否', '怎样',
-  '大家', '聊过', '说过', '提过', '关于', '问下', '请教', '顺便', '能否', '帮我', '帮忙', '麻烦',
+  '聊过', '说过', '提过', '关于', '问下', '问问', '请教', '顺便', '能否', '帮我', '帮忙', '麻烦',
 ].sort((a, b) => b.length - a.length);
 
 /** Trailing asides. They are not the question, so they must not dilute a strong hit. Longest first. */
@@ -74,10 +94,13 @@ const ASIDES = [
   '想问一下', '想问问',
 ].sort((a, b) => b.length - a.length);
 
-/** Generic 2-char words excluded from cross-clause multi-token fallback so casual prose cannot self-ground. */
-const GENERIC_SHORT_TOKENS = new Set([
+/** Generic 2-char words excluded from multi-part grounding and from triggering supplemental scans on strong FTS queries. */
+export const GENERIC_SHORT_TOKENS = new Set([
   '这个', '那个', '问题', '看看', '今天', '最近', '准备', '已经', '还是', '或者',
   '但是', '因为', '所以', '就是', '不是', '没有', '应该', '需要', '知道', '觉得', '感觉', '真的',
+  '我们', '你们', '他们', '我的', '自己', '一起', '学习', '使用', '方法', '技巧', '经验',
+  '入门', '指南', '教程', '介绍', '基础', '实践', '实战', '总结', '汇总', '推荐', '项目', '个人',
+  '相关', '内容', '资料', '方案', '工具', '系统', '功能', '平时', '一般', '了解', '大家',
 ]);
 
 /** Strip separators (keeping standalone tech symbols), question fillers, and trailing asides/particles. */
@@ -103,12 +126,10 @@ export function querySkeleton(query: string): string {
  * still counts when the whole skeleton occurs.
  */
 const MIN_TOPIC_CHARS = 4;
-/** Cap effective clause denominator so a 5+ char exact topic inside a verbose question still clears 0.5. */
-const MAX_CLAUSE_DENOM = 10;
 
 function tokenMatchesText(hay: string, normText: string, token: string): boolean {
   if (ASCII_TOKEN_RE.test(token) && ([...token].length <= 3 || /[+#]$/.test(token))) {
-    const tail = token.endsWith('++') ? '(?![a-z+#])' : /[+#]$/.test(token) ? '(?![a-z0-9+#])' : '(?![a-z0-9])';
+    const tail = token.endsWith('++') || token.endsWith('#') ? '(?![a-z+#])' : token.endsWith('+') ? '(?![a-z0-9+#])' : '(?![a-z0-9])';
     return new RegExp(`(?<![a-z0-9])${escapeRe(token)}${tail}`).test(normText);
   }
   if (token.endsWith('+') && !token.endsWith('++')) {
@@ -120,6 +141,28 @@ function tokenMatchesText(hay: string, normText: string, token: string): boolean
   return hay.includes(token);
 }
 
+function spanCoverage(chars: readonly string[], hay: string, normText: string, minSpan: number): { matched: number; maxSpan: number } {
+  const used = new Uint8Array(chars.length);
+  let matched = 0;
+  let maxSpan = 0;
+  for (let n = chars.length; n >= minSpan; n--) {
+    for (let i = 0; i + n <= chars.length; i++) {
+      let overlap = false;
+      for (let k = i; k < i + n; k++) if (used[k]) { overlap = true; break; }
+      if (overlap) continue;
+      const sub = chars.slice(i, i + n).join('');
+      if (n < chars.length && BARE_DATE_SPAN_RE.test(sub)) continue;
+      if (tokenMatchesText(hay, normText, sub)) {
+        for (let k = i; k < i + n; k++) used[k] = 1;
+        matched += n;
+        if (n > maxSpan) maxSpan = n;
+        i += n - 1;
+      }
+    }
+  }
+  return { matched, maxSpan };
+}
+
 function clauseScore(query: string, hay: string, normText: string): number {
   const chars = [...querySkeleton(query)].slice(0, 80);
   if (chars.length < 2) return 0;
@@ -127,21 +170,17 @@ function clauseScore(query: string, hay: string, normText: string): number {
   if (chars.length < MIN_TOPIC_CHARS) {
     return tokenMatchesText(hay, normText, chars.join('')) ? 1 : 0;
   }
-  const used = new Uint8Array(chars.length);
-  let matched = 0;
-  for (let n = chars.length; n >= MIN_TOPIC_CHARS; n--) {
-    for (let i = 0; i + n <= chars.length; i++) {
-      let overlap = false;
-      for (let k = i; k < i + n; k++) if (used[k]) { overlap = true; break; }
-      if (overlap) continue;
-      if (tokenMatchesText(hay, normText, chars.slice(i, i + n).join(''))) {
-        for (let k = i; k < i + n; k++) used[k] = 1;
-        matched += n;
-        i += n - 1;
-      }
+  const strict = spanCoverage(chars, hay, normText, MIN_TOPIC_CHARS);
+  if (strict.matched > 0) return strict.matched / chars.length;
+  // Compact 5–8 char compounds split by 1–2 chars (e.g. 「上下文压缩」 vs 「上下文自动压缩」):
+  // require a >=3-char anchor (matching FTS5 trigram) and >=70% coverage across >=5 chars.
+  if (chars.length >= 5 && chars.length <= 8) {
+    const split = spanCoverage(chars, hay, normText, 2);
+    if (split.maxSpan >= 3 && split.matched >= 5 && split.matched / chars.length >= 0.7) {
+      return split.matched / chars.length;
     }
   }
-  return matched ? Math.min(1, matched / Math.min(chars.length, MAX_CLAUSE_DENOM)) : 0;
+  return 0;
 }
 
 /**
@@ -151,26 +190,32 @@ function clauseScore(query: string, hay: string, normText: string): number {
  */
 export function sourceRelevance(query: string, text: string): number {
   const normQuery = query.trim().toLowerCase().normalize('NFKC');
-  if (!normQuery || ARITHMETIC_ONLY.test(normQuery)) return 0;
+  if (!normQuery || isSocialTurn(normQuery) || isArithmeticQuery(normQuery)) return 0;
   const normText = text.toLowerCase().normalize('NFKC');
   const hay = queryTokens(normText).join('');
   if (!hay) return 0;
   const clauses = normQuery.match(CLAUSE_RE) ?? [];
   const pieces = clauses.length ? clauses : [normQuery];
-  const lengths = pieces.map(part => [...querySkeleton(part)].length);
-  const long = pieces.filter((_, i) => lengths[i] >= MIN_TOPIC_CHARS);
-  const pool = long.length ? long : pieces;
+  const skeletons = pieces.map(part => querySkeleton(part));
+  const lengths = skeletons.map(s => [...s].length);
+  const long = pieces.filter((_, i) => lengths[i]! >= MIN_TOPIC_CHARS);
+  const techSymbols = normQuery.match(TECH_SYMBOL_RE) ?? [];
+  const techMatched = techSymbols.length > 0 && techSymbols.some(sym => tokenMatchesText(hay, normText, sym));
+  const pool = long.length
+    ? long
+    : pieces.length >= 2
+      ? pieces.filter((part, i) => !isSocialTurn(part) && !GENERIC_SHORT_TOKENS.has(skeletons[i]!))
+      : pieces;
   let best = 0;
-  for (const part of pool) best = Math.max(best, clauseScore(part, hay, normText));
-  if (best < MIN_SOURCE_RELEVANCE) {
-    const techSymbols = normQuery.match(TECH_SYMBOL_RE) ?? [];
-    if (techSymbols.some(sym => tokenMatchesText(hay, normText, sym))) best = Math.max(best, MIN_SOURCE_RELEVANCE);
+  if (long.length || techSymbols.length === 0 || techMatched) {
+    for (const part of pool) best = Math.max(best, clauseScore(part, hay, normText));
   }
+  if (best < MIN_SOURCE_RELEVANCE && techMatched) best = Math.max(best, MIN_SOURCE_RELEVANCE);
   if (best < MIN_SOURCE_RELEVANCE && pieces.length >= 2) {
     const seen = new Set<string>();
     let matchedTokens = 0;
     let matchedChars = 0;
-    let hasNonDigit = false;
+    let hasSpecific = false;
     for (const part of pieces) {
       if (isSocialTurn(part)) continue;
       for (const token of queryTokens(querySkeleton(part))) {
@@ -180,11 +225,11 @@ export function sourceRelevance(query: string, text: string): number {
         if (tokenMatchesText(hay, normText, token)) {
           matchedTokens++;
           matchedChars += len;
-          if (!/^\d+$/.test(token)) hasNonDigit = true;
+          if (!/^\d+$/.test(token)) hasSpecific = true;
         }
       }
     }
-    if (hasNonDigit && matchedTokens >= 2 && matchedChars >= MIN_TOPIC_CHARS) best = Math.max(best, MIN_SOURCE_RELEVANCE);
+    if (hasSpecific && matchedTokens >= 2 && matchedChars >= MIN_TOPIC_CHARS) best = Math.max(best, MIN_SOURCE_RELEVANCE);
   }
   return best;
 }
