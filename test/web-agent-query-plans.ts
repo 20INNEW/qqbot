@@ -20,13 +20,13 @@ const { deleteThreads, listWebThreads, markRead, pageEntry, pageQa, webTurns } =
   const { githubRepoStore } = await import('../src/web-agent/github-repo-cache.js');
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-type Plan = { sql: string; steps: string[] };
+type Plan = { sql: string; steps: string[]; binds: number };
 type Recorded = SqlStatement & { inner: SqlStatement; text: string; values: SqlValue[] };
 
 function recorder(sql: SqlDb, db: DatabaseSync, plans: Map<string, Plan>): SqlDb {
   const record = (s: Recorded) => {
     if (plans.has(s.text)) return;
-    plans.set(s.text, { sql: s.text, steps: (db.prepare(`EXPLAIN QUERY PLAN ${s.text}`).all(...s.values) as { detail: string }[]).map(r => r.detail) });
+    plans.set(s.text, { sql: s.text, steps: (db.prepare(`EXPLAIN QUERY PLAN ${s.text}`).all(...s.values) as { detail: string }[]).map(r => r.detail), binds: s.values.length });
   };
   const wrap = (inner: SqlStatement, text: string, values: SqlValue[] = []): Recorded => {
     const s: Recorded = {
@@ -102,12 +102,38 @@ test('edge web-agent queries use an index, and none of them is a LIKE', async ()
 
   const like = [...plans.keys()].filter(text => /\blike\b/i.test(text));
   assert.deepEqual(like, []);
-  const scans = [...plans.values()].flatMap(p => p.steps.filter(s => /^SCAN /.test(s) && !/^SCAN CONSTANT ROW/.test(s) && !s.includes('VIRTUAL TABLE INDEX')).map(s => ({ sql: p.sql, step: s })));
+  const allowedScan = (steps: readonly string[], step: string) => {
+    if (/^SCAN CONSTANT ROW/.test(step) || /VIRTUAL TABLE INDEX \d+:M/.test(step)) return true;
+    const sub = /^SCAN \(subquery-(\d+)\)$/.exec(step);
+    return !!sub && steps.includes(`CO-ROUTINE (subquery-${sub[1]})`);
+  };
+  const scans = [...plans.values()].flatMap(p => p.steps.filter(s => /^SCAN /.test(s) && !allowedScan(p.steps, s)).map(s => ({ sql: p.sql, step: s })));
   if (process.env.PRINT_PLANS) for (const p of plans.values()) console.log(`${p.sql}\n  ${p.steps.join('\n  ')}\n`);
   assert.deepEqual(scans, []);
+  // Cloudflare D1 limits statements to 100 bound parameters; keep every edge query well within it.
+  assert.deepEqual([...plans.values()].filter(p => p.binds > 100).map(p => ({ sql: p.sql, binds: p.binds })), []);
+  assert.equal(plans.get(SEARCH_SQL.dfEntries)?.binds, 25);
+  assert.equal(plans.get(SEARCH_SQL.dfQa)?.binds, 25);
+  // Regression guard: an unconstrained FTS5 table scan (missing `:M`) must be rejected.
+  const bareFtsSteps = (store.db.prepare('EXPLAIN QUERY PLAN SELECT COUNT(*) FROM entries_fts').all() as { detail: string }[]).map(r => r.detail);
+  assert.ok(bareFtsSteps.some(s => /^SCAN /.test(s) && !allowedScan(bareFtsSteps, s)), 'guard must reject unconstrained VIRTUAL TABLE INDEX 0: scans');
   for (const key of ['entries', 'qa', 'dfEntries', 'dfQa', 'shortEntries', 'shortQa', 'entriesById', 'qaById', 'recent'] as const) {
     assert.ok(plans.has(SEARCH_SQL[key]), `SEARCH_SQL.${key} was not planned`);
   }
-  assert.ok([...plans.values()].some(p => p.steps.some(s => s.includes('VIRTUAL TABLE INDEX'))), 'FTS lookup did not use the trigram index');
+  assert.ok([...plans.values()].some(p => p.steps.some(s => /VIRTUAL TABLE INDEX \d+:M/.test(s))), 'FTS lookup did not use the trigram index');
+
+  // Empty-probe (pure 2-char / multi-short) queries must skip the 24-slot DF queries altogether.
+  for (const q of ['夹夹', 'C# 排障']) {
+    const shortPlans = new Map<string, Plan>();
+    const shortSql = recorder(d1Sql(fakeD1(store.db)), store.db, shortPlans);
+    await searchCorpus(shortSql, q, 'featured');
+    assert.equal(shortPlans.has(SEARCH_SQL.dfEntries), false, `empty-probe (${q}) must skip dfEntries`);
+    assert.equal(shortPlans.has(SEARCH_SQL.dfQa), false, `empty-probe (${q}) must skip dfQa`);
+    assert.equal(shortPlans.has(SEARCH_SQL.shortEntries), true);
+    assert.equal(shortPlans.has(SEARCH_SQL.shortQa), true);
+  }
+  const overlongPlans = new Map<string, Plan>();
+  await searchCorpus(recorder(d1Sql(fakeD1(store.db)), store.db, overlongPlans), 'a'.repeat(40), 'featured');
+  assert.equal(overlongPlans.size, 0, 'overlong unprobeable ASCII token with no short runs must skip all SQL');
   store.close();
 });
