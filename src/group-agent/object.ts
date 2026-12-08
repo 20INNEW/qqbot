@@ -99,7 +99,6 @@ export interface GroupAgentEnv extends AlertEnv, ContentAnnounceEnv, Omit<GroupT
   DASHBOARD_GROUPS?: string;
   DEEPSEEK_API_KEY?: string;
   VERCEL_AI_GATEWAY_KEY?: string;
-  /** Google AI Studio API key. */
   GEMINI_API_KEY?: string;
   /** The bot's dashboard.publicSiteUrl: links in report and interview replies (#874). */
   REPORT_SITE_URL?: string;
@@ -258,7 +257,7 @@ export class GroupAgent {
     this.traces = options.traces ?? (tracing ? new TraceExporter(tracing, { log, waitUntil: promise => ctx.waitUntil?.(promise) }) : undefined);
     this.archive = options.archive ?? (this.traces instanceof TraceExporter ? this.traces : undefined);
     this.archiveMedia = env.MEDIA_BUCKET;
-    // Keep CF_AIG_GROUP_SALT fallback for historical groupLabel hash compatibility with existing rows.
+    // Preserve existing groupLabel hashes that were salted with CF_AIG_GROUP_SALT.
     this.labelSalt = env.CF_AIG_GROUP_SALT || env.DASHBOARD_PSEUDONYM_SECRET || undefined;
     this.store = options.store ?? (env.DB ? new D1GroupSessionStore(d1Sql(env.DB)) : new MemoryGroupSessionStore());
     const recentSql = options.recentImages ?? (env.DB ? d1Sql(env.DB) : undefined);

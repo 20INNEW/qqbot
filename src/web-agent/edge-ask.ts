@@ -12,10 +12,6 @@ import { READ_GITHUB_REPO_DESCRIPTION, createRepoReader, type RepoReader, type R
 import { DEEPSEEK_OFFICIAL_PROVIDER, DEEPSEEK_V41_MODEL } from '../deepseek-official.js';
 
 /**
- * One web turn on pi-agent-core (#326, #376). The host passes the question, the public-search tool
- * and the model. A missing provider key does not call out.
- */
-/**
  * #1196: the fixed four-part answer for a pasted JD or resume snippet. The headings are literal so an
  * eval (#1057) can check them; they are not a separate job-search product.
  */

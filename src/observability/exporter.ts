@@ -17,7 +17,6 @@ export interface TraceEnv {
   LANGFUSE_BASE_URL?: string;
   LANGFUSE_PUBLIC_KEY?: string;
   LANGFUSE_SECRET_KEY?: string;
-  /** production, staging or dev. Falls back to ENVIRONMENT, then the Worker's own default. */
   TRACE_ENVIRONMENT?: string;
   ENVIRONMENT?: string;
   /** "off" stops traces and scores (rollback). */
@@ -57,10 +56,6 @@ export function releaseOf(env: Pick<TraceEnv, "GIT_COMMIT" | "CF_VERSION_METADAT
   return tag || trimmed(env.CF_VERSION_METADATA?.id);
 }
 
-/**
- * `fallback` is the environment of a deploy without --env: staging for the group Worker, production for the site Worker
- * (group-agent/wrangler.jsonc, gateway/wrangler.jsonc).
- */
 export function traceConfig(env: TraceEnv, service: string, fallback: "staging" | "production" = "staging"): TraceConfig | undefined {
   if (OFF.test(env.TRACE_EXPORT?.trim() ?? "")) return undefined;
   const endpoint = trimmed(env.OTLP_ENDPOINT)?.replace(/\/+$/, "");

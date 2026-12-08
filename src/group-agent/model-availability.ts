@@ -12,18 +12,12 @@ export type ModelAvailabilityEnv = Partial<Record<GroupSecretName, string>>;
 export interface ModelAvailability {
   provider: string;
   id: string;
-  /** The Worker secret a direct call needs. */
   secret: GroupSecretName;
   available: boolean;
-  /** secret: a direct call with the Worker secret. */
   via?: "secret";
-  /** Set when unavailable: the Worker secret is missing. */
   reason?: "missing_secret";
 }
 
-/**
- * Each catalog model is called directly and needs a non-empty Worker secret, the same test as envSecrets (object.ts).
- */
 export function modelAvailability(env: ModelAvailabilityEnv, options: {
   /** The loop's secret source (object.ts envSecrets, or a test's). Defaults to the env value. */
   secret?: (name: GroupSecretName) => string | undefined;

@@ -35,7 +35,6 @@ export interface KnowledgeGapEnv extends ReportStepEnv {
   /** Comma-separated extra probe terms to drop, or "off" to keep the built-in patterns too (#1658). */
   KNOWLEDGE_GAP_IGNORE?: string;
   AI?: AiLike;
-  /** Legacy salt kept for historical groupLabel hash compatibility with existing rows. */
   CF_AIG_GROUP_SALT?: string;
   DASHBOARD_PSEUDONYM_SECRET?: string;
 }
@@ -213,7 +212,7 @@ export async function runKnowledgeGap(env: KnowledgeGapEnv, window: { from: stri
   const sql = d1Sql(env.DB);
   const stored = await collectStoredSignals(sql, bounds.week, gapIgnoreFromEnv(env));
   const group = cloudReportGroup(env);
-  // Keep CF_AIG_GROUP_SALT fallback for historical groupLabel hash compatibility.
+  // Preserve existing groupLabel hashes that were salted with CF_AIG_GROUP_SALT.
   const salt = env.CF_AIG_GROUP_SALT || env.DASHBOARD_PSEUDONYM_SECRET || undefined;
   const fromGroup = group !== undefined && salt
     ? await collectGroupSignals(sql, { group, label: await groupLabel(String(group), salt), start: bounds.start, end: bounds.end })

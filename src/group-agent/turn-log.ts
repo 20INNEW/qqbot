@@ -318,9 +318,7 @@ export async function purgeTurnLogs(sql: SqlDb, now = Date.now(), options: { bat
 
 export interface TurnLogEnv {
   DB?: D1Like;
-  /** `on` writes the log and runs its retention. wrangler.jsonc sets it for staging only; production sets it in the dashboard (#961). */
   GROUP_TURN_LOG?: string;
-  /** Legacy salt kept for historical groupLabel hash compatibility with existing rows. */
   CF_AIG_GROUP_SALT?: string;
   DASHBOARD_PSEUDONYM_SECRET?: string;
 }
@@ -329,7 +327,7 @@ const turnLogOn = (env: Pick<TurnLogEnv, "GROUP_TURN_LOG">) => env.GROUP_TURN_LO
 
 export function turnLoggerFor(env: TurnLogEnv, log?: Log): GroupTurnLogger | undefined {
   if (!turnLogOn(env) || !env.DB) return undefined;
-  // Keep CF_AIG_GROUP_SALT fallback for historical groupLabel hash compatibility.
+  // Preserve existing groupLabel hashes that were salted with CF_AIG_GROUP_SALT.
   const salt = env.CF_AIG_GROUP_SALT || env.DASHBOARD_PSEUDONYM_SECRET || undefined;
   return new GroupTurnLogger({ sql: d1Sql(env.DB), salt, log });
 }

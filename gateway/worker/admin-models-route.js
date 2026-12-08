@@ -43,7 +43,6 @@ const named = (list) => (m) => {
 };
 const chain = (list, { primary, backup }) => [primary, ...backup].map(named(list));
 
-/** The web agent's model: direct DeepSeek when DEEPSEEK_API_KEY is set. */
 function webSurface(env) {
   const base = { key: "web", label: "网页夹夹", follows: false };
   if (String(env.DEEPSEEK_API_KEY || "").trim()) {

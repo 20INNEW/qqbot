@@ -941,7 +941,6 @@ const MODEL_IDS = {
   gemini4: ['vercel-gateway', 'google/gemini-4-argon'],
   hydrogen: ['google-ai-studio', 'gemini-4-hydrogen'],
 }
-// #988: gemini4 shows why it is unavailable on a Worker without its key; hydrogen is callable.
 const MODEL_AVAILABLE = {
   ds41: { available: true },
   gemini4: { available: false, note: '群 Worker 缺 VERCEL_AI_GATEWAY_KEY' },

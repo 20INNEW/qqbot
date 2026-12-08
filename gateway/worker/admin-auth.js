@@ -1,4 +1,3 @@
-// Admin gate for the dashboard route groups (#335). Password sessions live in D1 as a hash.
 import { createHash } from "node:crypto";
 import { cookie, csrfOk, json } from "./http.js";
 import { sqlOf } from "./d1-batch.js";
@@ -20,7 +19,6 @@ export async function passwordVia(request, env) {
   return "password";
 }
 
-/** "password" or null. */
 export async function adminVia(request, env) {
   return passwordVia(request, env);
 }

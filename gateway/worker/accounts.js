@@ -1,21 +1,5 @@
-// Web account endpoints (/api/auth/*) answered by the Worker from D1 (#324). The endpoints are the same
-// code the origin runs (src/accounts/auth-api.ts); only the transport and the storage differ.
-//
-// Off unless ACCOUNTS_AT_EDGE is "1"; on in staging and production since the cutover (2026-10-06). Only while
-// the origin uses D1 too (dashboard.accounts.storage "d1"): with the
-// origin on its local file, turning this on would split accounts between two stores.
-//
-// Bindings and variables:
-//   DB                D1 database (wrangler.jsonc)
-//   AUTH_LIMIT        optional rate limiter for POSTs per client IP (wrangler.jsonc)
-//   ACCOUNT_SECRET    secret, at least 32 characters: the origin's accountSecret. Codes, counters and binding
-//                     codes are keyed hashes, so it must be the same value or existing codes stop matching.
-//   MAIL_PROVIDER     resend (default) | postmark
-//   MAIL_FROM         sender, e.g. 夹夹 <login@mail.example.org>
-//   MAIL_TOKEN        secret: the provider's API token
-//   PUBLIC_SITE_URL   https://<site>/ for the login link in the mail; without it the mail carries the code only
-//   ENVIRONMENT       "staging" marks the mail as a test (wrangler.jsonc, env.staging)
-//   ADMIN_EMAILS      optional comma-separated emails. Unset or blank: isAdmin is false (#454, until #452)
+// Web account endpoints (/api/auth/*) backed by src/accounts/auth-api.ts.
+// ACCOUNT_SECRET (>=32 chars) keys code/counter/binding hashes; changing it invalidates existing codes.
 import { accountFeatures } from "./account-features.js";
 import { AUTH_PATHS, USER_COOKIE, authApi } from "../../src/accounts/auth-api.js";
 import { LoginService } from "../../src/accounts/login.js";

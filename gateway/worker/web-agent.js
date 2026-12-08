@@ -1,4 +1,3 @@
-// Web 问夹夹 HTTP 入口 (#326, #1742)：读写 SQLite 对话/配额、FTS5 检索，经 pi-agent-core 直连模型提供方。
 import { handleWebAgent } from "../../src/web-agent/edge-http.js";
 import { AGUI_PATH, handleAgui } from "../../src/web-agent/agui.js";
 

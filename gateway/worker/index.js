@@ -1,25 +1,6 @@
-// Cloudflare Worker 网关（#207, #1742）：托管 public/ 下经过白名单校验的静态产物，并用 D1/R2 回答全部站点页面与 API。
-// 环境变量（Worker 设置；wrangler.jsonc 用 keep_vars 保留控制台里的值）：
-//   ALLOWED_HOSTS       必需。逗号分隔；只有这些 Host 能访问 API。没有默认值，未配置时 API 一律拒绝
-//   ROBOTS_NOINDEX      可选。"1" 时所有响应加 X-Robots-Tag: noindex, nofollow，robots.txt 全部禁止（staging，#282）
-//   SUPPORT_BUCKET      R2 绑定。客服附件的上传、签名校验和读出都在这里（#537）。
-//   SEARCH_LIMIT        可选，限流绑定（wrangler.jsonc）。GET /api/public/search 按客户端 IP 每分钟 30 次。
-//   SESSION_BUCKET      R2 绑定。「我的问答」与会话日志所在 bucket。
-//   GROUP_FILE_BUCKET   R2 绑定（生产 qqbot-group-files，staging qqbot-group-files-staging）。
-//   DEEPSEEK_API_KEY、WEB_AGENT_MODEL  可选。边缘问夹夹直连 DeepSeek 官方时用。密钥不写进仓库
-//   AGENT_LOG_BUCKET    R2 绑定。边缘问夹夹每一轮的完整记录写到这里（#541）。没有绑定就不记
-//   RELEASE_ANNOUNCE_KEY 可选，secret。生产 bot 把云上群的更新提醒交给群 Worker 的内部接口（#869），经 GROUP_JOBS 转发；不设时这个接口不存在
-//   EDGE_ROUTES         可选。逗号分隔的 canary/feature 路由组。见 worker/route-table.js
-//   ROUTE_*             可选。某个 canary/feature 路由组的 origin 或 worker，压过 EDGE_ROUTES。不写进 wrangler.jsonc
-//   SUBSCRIPTION_MAIL   可选。订阅邮件（#1035）：生产设 "1" 才发，任一环境设 "0" 停发；不设时只有 staging 发。见 worker/subscription-mail.js
-//   MCP_ENABLED         可选。"1" 时打开 /mcp（#1186）：staging 在 wrangler.jsonc 里默认打开，生产由 Joye 在控制台显式打开
-//   MCP_TRIAL_VERSIONS  可选。逗号分隔的 MCP 协议版本，在 jiajia-mcp 兼容清单之外先放开，只用于 staging 和本地联调；生产不设。见 worker/mcp.js
-//   MCP_CLIENT_HASH_KEY secret，至少 32 个字符，只在控制台设，不复用登录的密钥。/mcp 额度和用量里的客户端标识是带它的账号 id 哈希；
-//                       不设时 tools/call 一律返回 unavailable，不退回存原文。见 worker/mcp-quota.js
-//   MCP_LIMIT           限流绑定（wrangler.jsonc）。粗过滤：limit 必须等于 worker/mcp-quota.js 的 MCP_MINUTE_LIMIT
-//                       （精确计数在 D1 mcp_quota_minute，绑定缺失时失败关闭，#1558）；日额度在 D1 的 mcp_quota_daily，按账号档位（mcp-quota.js 的 PLANS）
-//                       MCP_ENABLED 同一个开关也打开 OAuth 接入（#1297）：/.well-known/oauth-*、/oauth/*、/api/account/mcp-clients。见 worker/mcp-oauth.js
-//                       以及 skill 发现（#1619）：/.well-known/agent-skills/。关着时这些都是 404。见 worker/agent-skills.js
+// HTTP gateway entry for static assets, SSR pages, API, and /mcp.
+// Security invariants: ALLOWED_HOSTS has no default (unset denies API); MCP_CLIENT_HASH_KEY (>=32 chars, separate
+// from login secret) fails closed on tools/call when unset; MCP_LIMIT must match MCP_MINUTE_LIMIT in worker/mcp-quota.js.
 import { limitPublicSearch } from "./search-limit.js";
 import { clientIp } from "./http.js";
 import { dispatchEdgeRoute } from "./edge-routes.js";

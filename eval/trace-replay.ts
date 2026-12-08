@@ -363,7 +363,6 @@ export function withThinking(stream: StreamFn, thinking: Thinking): StreamFn {
   };
 }
 
-/** The production stream (object.ts defaultStream), called directly against provider APIs. */
 export const directStream: StreamFn = (model, context, options) => {
   if (model.api === 'google-generative-ai') return geminiStream(model as Model<'google-generative-ai'>, context, options);
   if (model.api !== 'openai-completions') throw new Error('unsupported api');

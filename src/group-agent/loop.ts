@@ -142,7 +142,6 @@ export interface LoopDeps {
   zone?: string;
   policy?: QueuePolicy;
   signal?: AbortSignal;
-  /** Structured event logger (no secret values). */
   log?: (event: string, data: Record<string, unknown>) => void;
   /** Called before each backup tier. Defaults to the full budget. */
   remaining?: () => number;
@@ -224,11 +223,7 @@ export function contentRefusal(message: string): boolean {
   return MODERATION.test(message);
 }
 
-/**
- * #988: a tier that cannot be called because it has no Worker secret. One
- * line naming the secret (never a value) and the tier this chain moves to, so the switch is never silent. The chain
- * only moves along the configured backups; no other provider is tried in its place.
- */
+/** Log secret name (never value) and next configured backup tier so missing-secret skips are never silent. */
 function logUnavailable(deps: Pick<LoopDeps, "log">, model: CatalogModel, secret: string, index: number, attempts: readonly CatalogModel[]) {
   const next = attempts[index + 1];
   deps.log?.("group_model_unavailable", { provider: model.provider, model: model.id, reason: "missing_secret", secret, tier: index === 0 ? "primary" : "backup", next: next ? `${next.provider}/${next.id}` : null });

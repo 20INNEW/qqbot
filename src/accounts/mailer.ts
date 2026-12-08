@@ -11,8 +11,6 @@ export interface ProviderConfig {
   /** resend: API key. postmark: server token. */
   token: string;
 }
-/** `html` is optional (#304): without it every request stays plain text. `headers` (#1035, List-Unsubscribe) go to
- * resend and postmark. */
 export interface MailMessage { to: string; subject: string; text: string; html?: string; headers?: Record<string, string> }
 export interface SendResult { accepted: boolean; status: number; error?: string; ms: number }
 
